@@ -21,6 +21,26 @@ MPESA_CALLBACK_URL = os.environ.get("MPESA_CALLBACK_URL", "")
 MPESA_MODE = os.environ.get("MPESA_MODE", "SANDBOX")
 app = Flask(__name__)
 app.secret_key = os.environ.get("FLASK_SECRET", "change-me-in-production")
+
+@app.route('/backup')
+def backup():
+    if os.path.exists(DB):
+        return send_file(DB, as_attachment=True, download_name='tduka-backup.db')
+    return 'no db yet'
+
+@app.route('/clear-all')
+def clear_all():
+    import sqlite3
+    con = sqlite3.connect(DB)
+    cur = con.cursor()
+    cur.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")
+    for (t,) in cur.fetchall():
+        try:
+            cur.execute(f'DELETE FROM "{t}"')
+        except:
+            pass
+    con.commit(); con.close()
+    return 'CLEARED - all test data deleted. Go back to app.'
 @app.route('/icon.png')
 def icon():
     return send_file('icon.png', mimetype='image/png')
