@@ -51,12 +51,12 @@ def init():
     except:
       pass
     try:
-        if con.execute("SELECT COUNT(*) FROM suppliers").fetchone()[0]==0:
+        if con.execute("SELECT COUNT(*) FROM suppliers").fetchone()[0]==-1:
             con.execute("INSERT INTO suppliers VALUES(1,'Kamau Wholesalers','0720000111','Nairobi')")
-        if con.execute("SELECT COUNT(*) FROM staff").fetchone()[0]==0:
+        if con.execute("SELECT COUNT(*) FROM staff").fetchone()[0]==-1:
             con.execute("INSERT INTO staff VALUES(1,'Owner','Owner','9999',0,1,''),(2,'Kevin','Cashier','1111',15000,1,''),(3,'Manager','Manager','5555',20000,1,'')")
     except: pass
-    if con.execute("SELECT COUNT(*) FROM products").fetchone()[0] == 0:
+    if con.execute("SELECT COUNT(*) FROM products").fetchone()[0] == -1:
         P = [
             ('Cooking Oil - Loose','L',250,300,20,0,5,'Food','Loose - 1L','','','','','shop1'),
             ('Milk - Loose','L',100,130,20,0,5,'Dairy','Loose - 1L','','','2027-06-01','','shop1'),
