@@ -690,9 +690,9 @@ def api_forgot_password():
 def api_login():
     d = request.json or {}
     phone = (d.get("phone") or "").strip().replace(" ", "").replace("+", "")
-if phone.startswith("254"): phone = "0" + phone[3:]
-if len(phone) == 9 and phone.startswith("7"): phone = "0" + phone
-pw = (d.get("password") or "").strip()
+    if phone.startswith("254"): phone = "0" + phone[3:]
+    if len(phone) == 9 and phone.startswith("7"): phone = "0" + phone
+    pw = (d.get("password") or "").strip()
     if not phone or not pw:
         return jsonify({"error":"Phone and PIN/password required"}), 400
     u = one("SELECT * FROM users WHERE phone=?", (phone,))
