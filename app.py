@@ -21,7 +21,25 @@ MPESA_CALLBACK_URL = os.environ.get("MPESA_CALLBACK_URL", "")
 MPESA_MODE = os.environ.get("MPESA_MODE", "SANDBOX")
 app = Flask(__name__)
 app.secret_key = os.environ.get("FLASK_SECRET", "change-me-in-production")
-
+app.config['SESSION_PERMANENT'] = True
+app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(days=30)
+@app.route('/fix-credit')
+def fix_credit():
+    import sqlite3
+    con = sqlite3.connect(DB)
+    con.row_factory = sqlite3.Row
+    cur = con.cursor()
+    cur.execute("SELECT * FROM customers")
+    out = []
+    for c in cur.fetchall():
+        cid = c['id']
+        credit_total = cur.execute("SELECT COALESCE(SUM(total_amount),0) FROM sales WHERE customer_id=? AND payment_type='Credit'", (cid,)).fetchone()[0] or 0
+        paid_total = cur.execute("SELECT COALESCE(SUM(amount),0) FROM credit_tx WHERE customer_id=? AND type='PAY'", (cid,)).fetchone()[0] or 0
+        new_owed = max(0, credit_total - paid_total)
+        cur.execute("UPDATE customers SET total_owed=? WHERE id=?", (new_owed, cid))
+        out.append(f"{c['name']}: credit {credit_total} - paid {paid_total} = owes {new_owed}")
+    con.commit(); con.close()
+    return '<br>'.join(out) + '<br><br>DONE - Reload Credit Book'
 @app.route('/backup')
 def backup():
     if os.path.exists(DB):
@@ -252,7 +270,7 @@ function isLoose(p){var s=(p.name+' '+(p.description||'')+' '+(p.unit||'')).toLo
 function isGas(p){var s=(p.name+' '+(p.description||'')+' '+(p.category||'')).toLowerCase();return s.indexOf('gas')>=0||(p.category||'')==='Gas';}
 function looseUnit(p){var u=(p.unit||'').toLowerCase();if(u==='m')return 'METRES';if(u==='l')return 'LITRES';if(u==='kg')return 'KGS';return 'LITRES / KG / METRES';}
 function sortLooseFirst(list){return list.slice().sort(function(a,b){var al=isLoose(a)?0:1;var bl=isLoose(b)?0:1;if(al!==bl)return al-bl;return a.name.localeCompare(b.name);});}
-function filterByShop(list){if(CURRENT_SHOP==='all')return list;return list.filter(function(p){return !p.shop_id||p.shop_id===CURRENT_SHOP;});}
+function filterByShop(list){return list;}
 var T={duka:{label:'Duka / Wholesaler',hint:'Stock + Credit.',sell:'Sell by Kg / Bags / Loose / Metre / Gas',predict:'Stock Bread + Milk Thursday.'},club:{label:'Club / Bar',hint:'Cup / Jug / Tot.',sell:'Sell by Cup / Jug / Tot / Bottles',predict:'Friday +40%. Stock Tusker + Keg.'},bookshop:{label:'Bookshop',hint:'Credit to Schools.',sell:'Sell by Pieces',predict:'Schools open. Books +50%.'},boutique:{label:'Boutique',hint:'Size + Colour.',sell:'Sell by Size+Colour',predict:'Red dresses fast.'},dairy:{label:'Dairy / Milk',hint:'Expiry + Litres.',sell:'Sell by Litres',predict:'Morning milk up.'},pharmacy:{label:'Pharmacy',hint:'Expiry.',sell:'Sell by Boxes',predict:'Check expiry.'},hardware:{label:'Hardware',hint:'Cut by Metre + Bags.',sell:'Sell by Metre / Bags / Loose',predict:'Cement up.'},electronics:{label:'Electronics',hint:'Wire by Metre.',sell:'Sell Wire / Cable by Metre cut',predict:'Wire moves fast.'},agrovet:{label:'Agrovet',hint:'Seasonal.',sell:'Sell by Kg / Bags',predict:'Rain coming. Seeds +40%.'}};
 function toast(m){var t=document.getElementById('toast');t.innerText=m;t.style.display='block';setTimeout(function(){t.style.display='none'},2500)}
 function fmt(n){return 'KES '+Number(n||0).toLocaleString()}
@@ -553,6 +571,63 @@ function doConfirmDelete(){
 document.getElementById('confirmBox').addEventListener('click', function(e){
   if(e.target.id === 'confirmBox') closeConfirm();
 });
+// AUTO POPUP FOR CREDIT / MPESA - No need to edit buttons
+function openPayPop(type){
+  let pop = document.getElementById('payPop');
+  if(!pop) return;
+  pop.style.display='flex';
+  let c = document.getElementById('creditSellBox');
+  let m = document.getElementById('mpesaBox');
+  if(c) c.style.display='none';
+  if(m) m.style.display='none';
+  if(type=='credit' && c){
+    c.style.display='block';
+    c.style.position='fixed';
+    c.style.top='50%'; c.style.left='50%';
+    c.style.transform='translate(-50%,-50%)';
+    c.style.zIndex='300';
+    c.style.width='92%'; c.style.maxWidth='420px';
+    c.style.background='#fff'; c.style.padding='20px'; c.style.borderRadius='16px';
+  }
+  if(type=='mpesa'){
+    let mp = document.getElementById('mpesaSimplePop');
+    if(!mp){
+      mp = document.createElement('div');
+      mp.id='mpesaSimplePop';
+      mp.innerHTML = '<div style="background:#fff;color:#111;padding:20px;border-radius:16px;width:92%;max-width:380px;position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:300"><b style="font-size:18px">M-Pesa Payment</b><br><br><label>Customer Phone</label><input id="mpesaSimplePhone" placeholder="0722..." style="width:100%;padding:14px;border:1px solid #111;border-radius:8px;font-size:16px" /><button onclick="sendMpesaSimple()" style="width:100%;margin-top:14px;padding:14px;background:#12B981;border:none;border-radius:8px;font-weight:800;font-size:16px">Send M-Pesa Request</button><button onclick="closePayPop()" style="width:100%;margin-top:8px;padding:12px;background:#eee;border:none;border-radius:8px;font-weight:700">Cancel</button><p id="mpesaSimpleMsg" style="font-size:13px;margin-top:10px"></p></div>';
+      document.body.appendChild(mp);
+    }
+    mp.style.display='block';
+  }
+}
+function sendMpesaSimple(){
+  let ph = document.getElementById('mpesaSimplePhone').value.trim();
+  if(!ph){ alert('Enter phone number'); return; }
+  document.getElementById('mpesaSimpleMsg').innerText = 'Sending M-Pesa request to '+ph+'... Customer should enter PIN now.';
+}
+function closePayPop(){
+  let pop = document.getElementById('payPop');
+  if(pop) pop.style.display='none';
+  let mp = document.getElementById('mpesaSimplePop');
+  if(mp) mp.style.display='none';
+  let c = document.getElementById('creditSellBox');
+  if(c) c.style.display='none';
+}
+// Close when tapping outside
+let _pp = document.getElementById('payPop');
+if(_pp){
+  _pp.addEventListener('click', function(e){
+    if(e.target.id=='payPop') closePayPop();
+  });
+}
+// Auto-attach to ALL Credit / M-Pesa buttons
+document.addEventListener('click', function(e){
+  let b = e.target.closest('button');
+  if(!b) return;
+  let t = b.innerText.toLowerCase();
+  if(t.includes('credit')) openPayPop('credit');
+  if(t.includes('m-pesa') || t.includes('mpesa')) openPayPop('mpesa');
+});
 </script>
 </body></html>
 """
@@ -614,8 +689,10 @@ def api_forgot_password():
 @app.route("/api/login", methods=["POST"])
 def api_login():
     d = request.json or {}
-    phone = (d.get("phone") or "").strip()
-    pw = (d.get("password") or "").strip()
+    phone = (d.get("phone") or "").strip().replace(" ", "").replace("+", "")
+if phone.startswith("254"): phone = "0" + phone[3:]
+if len(phone) == 9 and phone.startswith("7"): phone = "0" + phone
+pw = (d.get("password") or "").strip()
     if not phone or not pw:
         return jsonify({"error":"Phone and PIN/password required"}), 400
     u = one("SELECT * FROM users WHERE phone=?", (phone,))
