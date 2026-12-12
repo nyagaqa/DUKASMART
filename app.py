@@ -36,14 +36,41 @@ USE_PG = bool(DATABASE_URL and HAS_PG)
 DB = "tduka.db"
 
 # --- ONE db() that works for BOTH SQLite and Postgres ---
+class Row(dict):
+    def __init__(self, keys, values):
+        super().__init__(zip(keys, values))
+        self._vals = list(values)
+    def __getitem__(self, k):
+        if isinstance(k, int):
+            return self._vals[k]
+        return super().__getitem__(k)
+
+class _PGCursor:
+    def __init__(self, cur):
+        self._cur = cur
+        self._keys = None
+    def execute(self, sql, args=()):
+        sql = sql.replace("?", "%s")
+        self._cur.execute(sql, args)
+        self._keys = [d[0] for d in self._cur.description] if self._cur.description else []
+        return self
+    def fetchone(self):
+        r = self._cur.fetchone()
+        if r is None: return None
+        return Row(self._keys, r)
+    def fetchall(self):
+        return [Row(self._keys, r) for r in self._cur.fetchall()]
+    @property
+    def lastrowid(self):
+        return None
+
 class _PGConn:
     def __init__(self, conn):
         self._c = conn
     def cursor(self, *a, **k):
-        return self._c.cursor(*a, **k)
+        return _PGCursor(self._c.cursor())
     def execute(self, sql, args=()):
-        sql = sql.replace("?", "%s")
-        cur = self._c.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        cur = _PGCursor(self._c.cursor())
         cur.execute(sql, args)
         return cur
     def commit(self):
@@ -89,7 +116,7 @@ def _exec(c,q,a=()):
 def init():
     con = db()
     def run(sql, args=()):
-        cur = con.cursor(cursor_factory=psycopg2.extras.RealDictCursor) if USE_PG else con.cursor()
+        cur = con.cursor() if USE_PG else con.cursor()
         # Postgres: INTEGER PRIMARY KEY -> SERIAL PRIMARY KEY
         if USE_PG:
             sql = sql.replace("INTEGER PRIMARY KEY", "SERIAL PRIMARY KEY").replace("?", "%s")
@@ -137,7 +164,7 @@ def mpesa_token():
 @app.route('/fix-credit')
 def fix_credit():
     con = db()
-    cur = con.cursor(cursor_factory=psycopg2.extras.RealDictCursor) if USE_PG else con.cursor()
+    cur = con.cursor() if USE_PG else con.cursor()
     def Q(q): return q.replace("?", "%s") if USE_PG else q
     cur.execute(Q("SELECT * FROM customers"))
     customers = cur.fetchall()
@@ -166,7 +193,7 @@ def backup():
 @app.route('/clear-all')
 def clear_all():
     con = db()
-    cur = con.cursor(cursor_factory=psycopg2.extras.RealDictCursor) if USE_PG else con.cursor()
+    cur = con.cursor() if USE_PG else con.cursor()
     if USE_PG:
         cur.execute("SELECT table_name FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE'")
         tables = [list(dict(r).values())[0] for r in cur.fetchall()]
