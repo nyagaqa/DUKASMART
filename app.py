@@ -352,18 +352,20 @@ function removeCart(k){delete cart[k];renderCart();focusV()}
 function clearCart(){cart={};document.getElementById('discountAmt').value='0';renderCart();focusV()}
 function fillCredit(){var due=document.getElementById('creditDue');if(due&&!due.value){var d=new Date();d.setDate(d.getDate()+7);due.value=d.toISOString().split('T')[0]}}
 async function payNow(method,conf){if(method==='Credit'&&!conf){document.getElementById('creditSellBox').classList.remove('hidden');document.getElementById('mpesaBox').classList.add('hidden');fillCredit();return}if(method==='M-Pesa'&&!conf){document.getElementById('mpesaBox').classList.remove('hidden');document.getElementById('creditSellBox').classList.add('hidden');return}var sub=subtotal();var d=disc();if(d>sub)d=sub;var tot=sub-d;var items=[];for(var k in cart){var v=cart[k];if(typeof v==='object'){var pid=null;if(k.startsWith('KEG_'))pid=findKeg()?findKeg().id:null;else if(k.startsWith('TOT_')){var nm=k.replace('TOT_','');for(var ti=0;ti<DB.products.length;ti++)if(DB.products[ti].name===nm)pid=DB.products[ti].id;}items.push({product_id:pid,qty:v.qty,custom_price:v.price/v.qty})}else{var p=findByName(k);if(p)items.push({product_id:p.id,qty:v})}}if(!tot&&!sub){toast('Basket empty');return}var cashier=localStorage.getItem('dukaSmart_name')||document.getElementById('cashierName').value||'Owner';var cn='',cp='',due='';if(method==='Credit'){cn=document.getElementById('creditCustName').value.trim();cp=document.getElementById('creditCustPhone').value.trim();due=document.getElementById('creditDue').value;if(!cn){toast('Type Customer Name');return}if(!cp){toast('Type Phone');return}}if(method==='M-Pesa'){
-  let mp=document.getElementById('mpesaPhone')?.value||prompt("Enter Mpesa number 254...");
   if(method==='M-Pesa'){
+  var mp=(document.getElementById('mpesaPhone')||{}).value||'';
+  if(!mp) mp=prompt('Enter Mpesa number 254...')||'';
+  if(!mp){ toast('Type Mpesa phone'); return; }
   var code = prompt('Enter M-Pesa Code from customer SMS (e.g. QK123ABCDEF):');
   if(!code || code.trim().length < 10){ alert('Enter valid M-Pesa code'); return; }
   code = code.trim().toUpperCase();
-  // fall through to /api/sell below, but with code
   try{
-    var r=await fetch('/api/sell',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({items:items,payment_type:'M-Pesa',customer_name:cn,customer_phone:cp,mpesa_code:code,due_date:due,discount:d,cashier:cashier,shop_id:CURRENT_SHOP})});
+    var r=await fetch('/api/sell',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({items:items,payment_type:'M-Pesa',customer_name:cn,customer_phone:mp,mpesa_code:code,due_date:due,discount:d,cashier:cashier,shop_id:CURRENT_SHOP})});
     var dd=await r.json();
     if(!dd.ok){ document.getElementById('sellMsg').innerHTML='<div style="background:#FEE2E2;color:#991B1B;padding:10px;border-radius:8px">'+dd.error+'</div>'; return; }
     document.getElementById('sellMsg').innerHTML='<div style="background:#D1FAE5;color:#065F46;padding:10px;border-radius:8px">✅ Sale Complete: '+fmt(dd.total)+' | M-Pesa: '+code+' | '+dd.receipt+'</div>';
-    cart={}; document.getElementById('discountAmt').value='0'; document.getElementById('sellCustPhone').value=''; renderCart(); await refresh();
+    cart={}; document.getElementById('discountAmt').value='0'; document.getElementById('sellCustPhone').value=''; document.getElementById('mpesaBox').classList.add('hidden'); document.getElementById('mpesaBox').style.display='none';
+    renderCart(); await refresh();
     if(document.getElementById('autoPrintChk').checked) setTimeout(function(){window.print()},600);
     focusV();
   }catch(e){ document.getElementById('sellMsg').innerHTML='Network: '+e }
