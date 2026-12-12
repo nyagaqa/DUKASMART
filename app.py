@@ -853,7 +853,13 @@ def api_data():
         sa.append(r['s'])
         pa.append(r['p'])
     today = {"sales": s['s'], "profit": s['p'] - e['e'], "expenses": e['e'], "cost": s['s'] - s['p'], "count": s['c'], "low_names": ", ".join([x['name'] for x in low[:3]])}
-    sl = rows("SELECT s.*, c.name as customer_name, GROUP_CONCAT(si.qty||'x '||p.name,', ') items FROM sales s LEFT JOIN customers c ON c.id=s.customer_id LEFT JOIN sale_items si ON si.sale_id=s.id LEFT JOIN products p ON p.id=si.product_id GROUP BY s.id ORDER BY s.id DESC LIMIT 30")
+        try:
+        sl = rows("SELECT s.*, c.name as customer_name, GROUP_CONCAT(si.qty||'x '||p.name,', ') items FROM sales s LEFT JOIN customers c ON c.id=s.customer_id LEFT JOIN sale_items si ON si.sale_id=s.id LEFT JOIN products p ON p.id=si.product_id GROUP BY s.id ORDER BY s.id DESC LIMIT 30")
+    except:
+        sl = rows("SELECT * FROM sales ORDER BY id DESC LIMIT 30")
+        for _s in sl:
+            _s['customer_name'] = 'Walk-in'
+            _s['items'] = '-'
     _prods = rows("SELECT * FROM products")
     _sold = {r['product_id']: r['sold'] for r in rows("SELECT product_id, COALESCE(SUM(qty),0) sold FROM sale_items GROUP BY product_id")}
     for _p in _prods:
