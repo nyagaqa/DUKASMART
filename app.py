@@ -886,34 +886,47 @@ def api_closing():
     pr = sum([r['total_profit'] or 0 for r in rr]) - ex
     con.close()
     return jsonify({"total_sales": total, "cash": cash, "mpesa": mp, "credit": cr, "items": it, "orders": len(rr), "expenses": ex, "profit": pr})
-
 @app.route("/api/deadstock")
 def api_deadstock():
     con = db()
     last = {}
-    for r in con.execute("SELECT si.product_id, MAX(s.sale_date) d FROM sale_items si JOIN sales s ON s.id=si.sale_id GROUP BY si.product_id"):
-        last[r['product_id']] = r['d']
+    rows = con.execute("SELECT si.product_id, MAX(s.sale_date) d FROM sale_items si JOIN sales s ON s.id=si.sale_id GROUP BY si.product_id").fetchall()
+    for r in rows:
+        pid = r['product_id'] if isinstance(r, dict) else r[0]
+        last[pid] = r['d'] if isinstance(r, dict) else r[1]
     out = []
     tt = 0
-    for p in con.execute("SELECT * FROM products"):
-        stock = (p['floor_stock'] or 0) + (p['backroom_stock'] or 0)
+    prows = con.execute("SELECT * FROM products").fetchall()
+    for p in prows:
+        if isinstance(p, dict):
+            stock = (p.get('floor_stock') or 0) + (p.get('backroom_stock') or 0)
+            buy = p.get('buying_price') or 0
+            pname = p.get('name')
+            pid = p.get('id')
+        else:
+            continue
         if stock <= 0:
             continue
-        d = last.get(p['id'])
+        d = last.get(pid)
         days = 999
         if d:
             try:
-                days = (date.today() - datetime.fromisoformat(d).date()).days
-            except:
+                if isinstance(d, datetime):
+                    dd = d.date()
+                elif isinstance(d, date):
+                    dd = d
+                else:
+                    dd = datetime.fromisoformat(str(d)).date()
+                days = (date.today() - dd).days
+            except Exception:
                 pass
         if days >= 14:
-            tied = stock * (p['buying_price'] or 0)
+            tied = float(stock) * float(buy or 0)
             tt += tied
-            out.append({"id": p['id'], "name": p['name'], "stock": stock, "days": days, "tied": tied, "never": d is None})
+            out.append({"id": pid, "name": pname, "stock": stock, "days": days, "tied": tied, "never": d is None})
     con.close()
     out.sort(key=lambda x: x['tied'], reverse=True)
     return jsonify({"items": out, "total_tied": tt})
-
 @app.route("/api/export")
 def api_export():
     t = request.args.get('type', 'sales')
