@@ -941,7 +941,7 @@ def api_export():
 @app.route("/api/products", methods=["POST"])
 def api_add_product():
     d = request.json or {}
-        con = db()
+    con = db()
     try:
         shop_id = d.get('shop_id') or 'shop1'
         if shop_id == 'all':
