@@ -81,10 +81,15 @@ def init():
     CREATE TABLE IF NOT EXISTS receipts(id INTEGER PRIMARY KEY,sale_id INTEGER,code TEXT,total REAL,method TEXT,customer TEXT,items_json TEXT,date TEXT);
     CREATE TABLE IF NOT EXISTS mpesa_pending(id INTEGER PRIMARY KEY, checkout_id TEXT UNIQUE, phone TEXT, amount REAL, items_json TEXT, discount REAL, cashier TEXT, shop_id TEXT, status TEXT, mpesa_code TEXT, created_at TEXT);
     CREATE TABLE IF NOT EXISTS payroll(id INTEGER PRIMARY KEY,staff_id INTEGER,staff_name TEXT,amount REAL,method TEXT,date TEXT);
-    CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY,shop_name TEXT,name TEXT,phone TEXT UNIQUE,password TEXT,role TEXT DEFAULT 'cashier',master_code TEXT);
+    CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY,shop_name TEXT,name TEXT,phone TEXT UNIQUE,password TEXT,role TEXT DEFAULT 'cashier',master_code TEXT,shop_id TEXT);
     """)
     try:
       con.execute("ALTER TABLE users ADD COLUMN master_code TEXT")
+      con.commit()
+    except:
+      pass
+    try:
+      con.execute("ALTER TABLE users ADD COLUMN shop_id TEXT")
       con.commit()
     except:
       pass
@@ -649,6 +654,7 @@ def api_signup():
     shop = d.get("shop_name","").strip()
     name = d.get("name","").strip()
     phone = d.get("phone","").strip()
+    shop_id = 'shop_' + phone.replace(' ', '').replace('+', '').replace('-', '')
     pw = d.get("password","").strip()
     master=d.get("master_code","").strip()
     if not shop or not name or not phone or not pw:
@@ -658,8 +664,8 @@ def api_signup():
         return jsonify({"error":"This shop already has an Owner. Ask Owner to add you."}), 400
     try:
         c = db()
-        c.execute("INSERT INTO users(shop_name,name,phone,password,role,master_code) VALUES(?,?,?,?,?,?)",
-                    (shop, name, phone, generate_password_hash(pw), "Owner", generate_password_hash(master)))
+        c.execute("INSERT INTO users(shop_name,name,phone,password,role,master_code) VALUES(?,?,?,?,?,?,?)",
+                    (shop, shop_id, name, phone, generate_password_hash(pw), "Owner", generate_password_hash(master)))
         c.commit()
         c.close()
     except Exception as e:
@@ -713,8 +719,9 @@ def api_login():
     session["user_id"] = u["id"]
     session["role"] = u["role"]
     session["shop_name"] = u["shop_name"]
+    session["shop_id"] = u["shop_id"] or ('shop_' + phone)
     session["name"] = u["name"]
-    return jsonify({"ok":True, "role":u["role"], "name":u["name"], "shop_name":u["shop_name"]})
+    return jsonify({"ok":True, "role":u["role"], "name":u["name"], "shop_name":u["shop_name"], "shop_id":u["shop_id"] or ('shop_' + phone)})
 @app.route("/api/logout", methods=["POST"])
 def api_logout():
     session.clear()
