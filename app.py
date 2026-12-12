@@ -36,14 +36,27 @@ USE_PG = bool(DATABASE_URL and HAS_PG)
 DB = "tduka.db"
 
 # --- ONE db() that works for BOTH SQLite and Postgres ---
+class _PGConn:
+    def __init__(self, conn):
+        self._c = conn
+    def cursor(self, *a, **k):
+        return self._c.cursor(*a, **k)
+    def execute(self, sql, args=()):
+        sql = sql.replace("?", "%s")
+        cur = self._c.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        cur.execute(sql, args)
+        return cur
+    def commit(self):
+        return self._c.commit()
+    def close(self):
+        return self._c.close()
+
 def db():
     if USE_PG:
-        c = psycopg2.connect(DATABASE_URL, sslmode="require")
-        c.autocommit = False
-        return c
-    c = sqlite3.connect(DB, timeout=30, check_same_thread=False)
-    c.row_factory = sqlite3.Row
-    return c
+        return _PGConn(psycopg2.connect(DATABASE_URL, sslmode='require'))
+    con = sqlite3.connect(DB)
+    con.row_factory = sqlite3.Row
+    return con
 
 def _q(q):
     # Convert ? to %s for Postgres, fix date() and GROUP_CONCAT
