@@ -946,8 +946,9 @@ def api_add_product():
         shop_id = d.get('shop_id') or 'shop1'
         if shop_id == 'all':
             shop_id = 'shop1'
-        back = float(d.get('backroom') or 0) + float(d.get('stock') or 0)
-        con.execute("INSERT INTO products(name,unit,buying_price,selling_price,floor_stock,backroom_stock,reorder_level,category,description,size,colour,expiry,image_url,shop_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (d.get('name'), d.get('unit', 'pcs'), float(d.get('buying_price') or 0), float(d.get('selling_price') or 0), back, 0, float(d.get('reorder_level') or 10), d.get('category', 'duka'), d.get('description', ''), d.get('size', ''), d.get('colour', ''), d.get('expiry', ''), d.get('image_url', ''), shop_id))
+                floor = float(d.get('stock') or 0)
+        back = float(d.get('backroom') or 0)
+        con.execute("INSERT INTO products(name,unit,buying_price,selling_price,floor_stock,backroom_stock,reorder_level,category,description,size,colour,expiry,image_url,shop_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (d.get('name'), d.get('unit', 'pcs'), float(d.get('buying_price') or 0), float(d.get('selling_price') or 0), floor, back, float(d.get('reorder_level') or 10), d.get('category', 'duka'), d.get('description', ''), d.get('size', ''), d.get('colour', ''), d.get('expiry', ''), d.get('image_url', ''), shop_id))
         con.commit()
         con.close()
         return jsonify({"ok": True})
@@ -958,7 +959,7 @@ def api_add_product():
 def api_edit_product():
     d = request.json or {}
     con = db()
-    con.execute("UPDATE products SET buying_price=?, selling_price=?, reorder_level=? WHERE id=?", (float(d.get('buying_price') or 0), float(d.get('selling_price') or 0), float(d.get('reorder_level') or 10), d.get('id')))
+    con.execute("UPDATE products SET buying_price=?, selling_price=?, floor_stock=?, backroom_stock=?, reorder_level=? WHERE id=?", (float(d.get('buying_price') or 0), float(d.get('selling_price') or 0), float(d.get('floor_stock') or 0), float(d.get('backroom_stock') or 0), float(d.get('reorder_level') or 10), d.get('id')))
     con.commit()
     con.close()
     return jsonify({"ok": True})
