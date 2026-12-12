@@ -608,10 +608,28 @@ function openPayPop(type){
     mp.style.display='block';
   }
 }
-function sendMpesaSimple(){
-  let ph = document.getElementById('mpesaSimplePhone').value.trim();
+async function sendMpesaSimple(){
+  var ph = (document.getElementById('mpesaSimplePhone')||{}).value||'';
+  ph = ph.trim();
+  var code = (document.getElementById('mpesaSimpleCode')||{}).value||'';
+  code = code.trim().toUpperCase();
   if(!ph){ alert('Enter phone number'); return; }
-  document.getElementById('mpesaSimpleMsg').innerText = 'Sending M-Pesa request to '+ph+'... Customer should enter PIN now.';
+  if(!code || code.length < 10){ alert('Enter valid M-Pesa code e.g. QK123ABCDEF'); return; }
+  if(!Object.keys(cart).length){ alert('Basket empty'); return; }
+  // build items same as payNow
+  var items=[]; var sub=subtotal(); var d=disc(); if(d>sub) d=sub;
+  for(var k in cart){ var v=cart[k]; if(typeof v==='object'){ var pid=null; if(k.startsWith('TOT_')){ var nm=k.replace('TOT_',''); for(var ti=0;ti<DB.products.length;ti++) if(DB.products[ti].name===nm) pid=DB.products[ti].id; } items.push({product_id:pid,qty:v.qty,custom_price:v.price/v.qty}); } else { var p=findByName(k); if(p) items.push({product_id:p.id,qty:v}); } }
+  var cashier = localStorage.getItem('dukaSmart_name')||(document.getElementById('cashierName')||{}).value||'Owner';
+  document.getElementById('mpesaSimpleMsg').innerText = 'Saving sale...';
+  try{
+    var r=await fetch('/api/sell',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({items:items,payment_type:'M-Pesa',customer_name:'',customer_phone:ph,mpesa_code:code,due_date:'',discount:d,cashier:cashier,shop_id:CURRENT_SHOP})});
+    var dd=await r.json();
+    if(!dd.ok){ document.getElementById('mpesaSimpleMsg').innerText = 'Error: '+(dd.error||'Failed'); return; }
+    document.getElementById('sellMsg').innerHTML='<div style="background:#D1FAE5;color:#065F46;padding:10px;border-radius:8px">✅ Sale Complete: '+fmt(dd.total)+' | M-Pesa: '+code+' | '+dd.receipt+'</div>';
+    cart={}; document.getElementById('discountAmt').value='0'; renderCart(); await refresh();
+    closePayPop();
+    if(document.getElementById('autoPrintChk') && document.getElementById('autoPrintChk').checked) setTimeout(function(){window.print()},600);
+  }catch(e){ document.getElementById('mpesaSimpleMsg').innerText='Network: '+e; }
 }
 function closePayPop(){
   let pop = document.getElementById('payPop');
@@ -633,8 +651,9 @@ document.addEventListener('click', function(e){
   let b = e.target.closest('button');
   if(!b) return;
   let t = b.innerText.toLowerCase();
-  if(t.includes('credit')) openPayPop('credit');
-  if(t.includes('m-pesa') || t.includes('mpesa')) openPayPop('mpesa');
+  if(b.closest('#mpesaSimplePop') || b.closest('#payPop')) return;
+if(t.includes('credit')) openPayPop('credit');
+if(t.includes('m-pesa') || t.includes('mpesa')) openPayPop('mpesa');
 });
 </script>
 </body></html>
