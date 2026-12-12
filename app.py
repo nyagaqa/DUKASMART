@@ -1216,7 +1216,7 @@ def sell():
                 "INSERT INTO credit_tx(customer_id,type,amount,balance_after,due_date,method,created_at) VALUES(?,?,?,?,?,?,?)",
                 (cid, 'CREDIT', tot, bal, due, 'Credit', now)
             )
-                cur = con.execute("INSERT INTO sales(customer_id,total_amount,total_cost,total_profit,payment_type,sale_date,discount,cashier,shop_id) VALUES(?,?,?,?,?,?,?,?,?)", (cid, tot, cost, prof, d.get('payment_type', 'Cash'), now, disc, d.get('cashier', 'Owner'), shop_id))
+         cur = con.execute("INSERT INTO sales(customer_id,total_amount,total_cost,total_profit,payment_type,sale_date,discount,cashier,shop_id) VALUES(?,?,?,?,?,?,?,?,?)", (cid, tot, cost, prof, d.get('payment_type', 'Cash'), now, disc, d.get('cashier', 'Owner'), shop_id))
         if USE_PG:
             sid = con.execute("SELECT MAX(id) as id FROM sales").fetchone()['id']
         else:
