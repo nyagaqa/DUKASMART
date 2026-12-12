@@ -353,25 +353,22 @@ function clearCart(){cart={};document.getElementById('discountAmt').value='0';re
 function fillCredit(){var due=document.getElementById('creditDue');if(due&&!due.value){var d=new Date();d.setDate(d.getDate()+7);due.value=d.toISOString().split('T')[0]}}
 async function payNow(method,conf){if(method==='Credit'&&!conf){document.getElementById('creditSellBox').classList.remove('hidden');document.getElementById('mpesaBox').classList.add('hidden');fillCredit();return}if(method==='M-Pesa'&&!conf){document.getElementById('mpesaBox').classList.remove('hidden');document.getElementById('creditSellBox').classList.add('hidden');return}var sub=subtotal();var d=disc();if(d>sub)d=sub;var tot=sub-d;var items=[];for(var k in cart){var v=cart[k];if(typeof v==='object'){var pid=null;if(k.startsWith('KEG_'))pid=findKeg()?findKeg().id:null;else if(k.startsWith('TOT_')){var nm=k.replace('TOT_','');for(var ti=0;ti<DB.products.length;ti++)if(DB.products[ti].name===nm)pid=DB.products[ti].id;}items.push({product_id:pid,qty:v.qty,custom_price:v.price/v.qty})}else{var p=findByName(k);if(p)items.push({product_id:p.id,qty:v})}}if(!tot&&!sub){toast('Basket empty');return}var cashier=localStorage.getItem('dukaSmart_name')||document.getElementById('cashierName').value||'Owner';var cn='',cp='',due='';if(method==='Credit'){cn=document.getElementById('creditCustName').value.trim();cp=document.getElementById('creditCustPhone').value.trim();due=document.getElementById('creditDue').value;if(!cn){toast('Type Customer Name');return}if(!cp){toast('Type Phone');return}}if(method==='M-Pesa'){
   let mp=document.getElementById('mpesaPhone')?.value||prompt("Enter Mpesa number 254...");
-  let stk=await fetch('/api/mpesa/stk',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({phone:mp,amount:Math.round(tot||sub||1)})});
-  let sr=await stk.json(); console.log("STK:",sr);
-  if(!sr.CheckoutRequestID){alert("STK Failed: "+(sr.errorMessage||sr.ResponseDescription||JSON.stringify(sr)));return;}
-  await fetch('/api/mpesa/create_pending',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({checkout_id:sr.CheckoutRequestID, phone:mp, amount:Math.round(tot||sub||1), items:items, discount:d, cashier:cashier, shop_id:CURRENT_SHOP})});
-  document.getElementById('sellMsg').innerHTML='<div style="background:#FEF3C7;color:#92400E;padding:10px;border-radius:8px">⏳ WAITING FOR PIN... Check phone, enter PIN. Do NOT close.</div>';
-  let tries=0;
-  let timer=setInterval(async()=>{
-    tries++;
-    let s=await fetch('/api/mpesa/status/'+sr.CheckoutRequestID).then(r=>r.json());
-    if(s.status==='PAID'){
-      clearInterval(timer);
-      document.getElementById('sellMsg').innerHTML='<div style="background:#D1FAE5;color:#065F46;padding:10px;border-radius:8px">✅ PAID! Mpesa Code: '+s.mpesa_code+' | '+fmt(tot)+'</div>';
-      cart={}; document.getElementById('discountAmt').value='0'; renderCart(); await refresh();
-    } else if(s.status==='CANCELLED' || tries>100){
-      clearInterval(timer);
-      document.getElementById('sellMsg').innerHTML='<div style="background:#FEE2E2;color:#991B1B;padding:10px;border-radius:8px">❌ Cancelled / Failed. No sale saved.</div>';
-    }
-  },3000);
+  if(method==='M-Pesa'){
+  var code = prompt('Enter M-Pesa Code from customer SMS (e.g. QK123ABCDEF):');
+  if(!code || code.trim().length < 10){ alert('Enter valid M-Pesa code'); return; }
+  code = code.trim().toUpperCase();
+  // fall through to /api/sell below, but with code
+  try{
+    var r=await fetch('/api/sell',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({items:items,payment_type:'M-Pesa',customer_name:cn,customer_phone:cp,mpesa_code:code,due_date:due,discount:d,cashier:cashier,shop_id:CURRENT_SHOP})});
+    var dd=await r.json();
+    if(!dd.ok){ document.getElementById('sellMsg').innerHTML='<div style="background:#FEE2E2;color:#991B1B;padding:10px;border-radius:8px">'+dd.error+'</div>'; return; }
+    document.getElementById('sellMsg').innerHTML='<div style="background:#D1FAE5;color:#065F46;padding:10px;border-radius:8px">✅ Sale Complete: '+fmt(dd.total)+' | M-Pesa: '+code+' | '+dd.receipt+'</div>';
+    cart={}; document.getElementById('discountAmt').value='0'; document.getElementById('sellCustPhone').value=''; renderCart(); await refresh();
+    if(document.getElementById('autoPrintChk').checked) setTimeout(function(){window.print()},600);
+    focusV();
+  }catch(e){ document.getElementById('sellMsg').innerHTML='Network: '+e }
   return;
+}
 }try{var r=await fetch('/api/sell',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({items:items,payment_type:method,customer_name:cn,customer_phone:cp,due_date:due,discount:d,cashier:cashier,shop_id:CURRENT_SHOP})});var dd=await r.json();if(!dd.ok){document.getElementById('creditSellBox').style.display='none';document.getElementById('mpesaBox').style.display='none';document.getElementById('sellMsg').innerHTML='<div style="background:#FEE2E2;color:#991B1B;padding:10px;border-radius:8px">'+dd.error+'</div>';return}document.getElementById('sellMsg').innerHTML='<div style="background:#D1FAE5;color:#065F46;padding:10px;border-radius:8px">Sale Complete: '+fmt(dd.total)+' | '+dd.receipt+'</div>';cart={};document.getElementById('discountAmt').value='0';document.getElementById('creditCustName').value='';document.getElementById('creditCustPhone').value='';renderCart();document.getElementById('creditSellBox').classList.add('hidden');document.getElementById('creditSellBox').style.display='none';document.getElementById('mpesaBox').classList.add('hidden');document.getElementById('mpesaBox').style.display='none';await refresh();if(document.getElementById('autoPrintChk').checked)setTimeout(function(){window.print()},600);focusV()}catch(e){document.getElementById('sellMsg').innerHTML='Network: '+e}}
 var vb=document.getElementById('voiceBox');if(vb){vb.addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();doVoiceAdd()}})}
 async function quickAddProduct(){
@@ -603,7 +600,7 @@ function openPayPop(type){
     if(!mp){
       mp = document.createElement('div');
       mp.id='mpesaSimplePop';
-      mp.innerHTML = '<div style="background:#fff;color:#111;padding:20px;border-radius:16px;width:92%;max-width:380px;position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:300"><b style="font-size:18px">M-Pesa Payment</b><br><br><label>Customer Phone</label><input id="mpesaSimplePhone" placeholder="0722..." style="width:100%;padding:14px;border:1px solid #111;border-radius:8px;font-size:16px" /><button onclick="sendMpesaSimple()" style="width:100%;margin-top:14px;padding:14px;background:#12B981;border:none;border-radius:8px;font-weight:800;font-size:16px">Send M-Pesa Request</button><button onclick="closePayPop()" style="width:100%;margin-top:8px;padding:12px;background:#eee;border:none;border-radius:8px;font-weight:700">Cancel</button><p id="mpesaSimpleMsg" style="font-size:13px;margin-top:10px"></p></div>';
+      mp.innerHTML = '<div style="background:#fff;color:#111;padding:20px;border-radius:16px;width:92%;max-width:380px;position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:300"><b style="font-size:18px">M-Pesa Payment</b><br><br><label>Customer Phone</label><input id="mpesaSimplePhone" placeholder="0722..." style="width:100%;padding:14px;border:1px solid #111;border-radius:8px;font-size:16px" /><br><br><label>M-Pesa Code</label><input id="mpesaSimpleCode" placeholder="e.g QK7X123ABC" style="width:100%;padding:14px;border:1px solid #111;border-radius:8px;font-size:16px" /><p style="font-size:12px;color:#666">Customer pays to your Till first, then type the code from SMS here.</p><button onclick="sendMpesaSimple()" style="width:100%;margin-top:14px;padding:14px;background:#12B981;border:none;border-radius:8px;font-weight:800;font-size:16px">Confirm M-Pesa Payment</button><button onclick="closePayPop()" style="width:100%;margin-top:8px;padding:12px;background:#eee;border:none;border-radius:8px;font-weight:700">Cancel</button><p id="mpesaSimpleMsg" style="font-size:13px;margin-top:10px"></p></div>';
       document.body.appendChild(mp);
     }
     mp.style.display='block';
