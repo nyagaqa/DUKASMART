@@ -1207,14 +1207,20 @@ def sell():
                 con.execute("UPDATE customers SET total_owed=total_owed+?, due_date=?, last_method='Credit' WHERE id=?", (tot, due, cid))
             else:
                 cur = con.execute("INSERT INTO customers(name,phone,credit_limit,total_owed,due_date,created_at,last_method,shop_id) VALUES(?,?,?,?,?,?,?,?)", (cn, cp, 5000, tot, due, now, 'Credit', shop_id))
-                cid = cur.lastrowid
+                if USE_PG:
+                    cid = con.execute("SELECT MAX(id) as id FROM customers").fetchone()['id']
+                else:
+                    cid = cur.lastrowid
             bal = (ex['total_owed'] if ex else 0) + tot
             con.execute(
                 "INSERT INTO credit_tx(customer_id,type,amount,balance_after,due_date,method,created_at) VALUES(?,?,?,?,?,?,?)",
                 (cid, 'CREDIT', tot, bal, due, 'Credit', now)
             )
-        cur = con.execute("INSERT INTO sales(customer_id,total_amount,total_cost,total_profit,payment_type,sale_date,discount,cashier,shop_id) VALUES(?,?,?,?,?,?,?,?,?)", (cid, tot, cost, prof, d.get('payment_type', 'Cash'), now, disc, d.get('cashier', 'Owner'), shop_id))
-        sid = cur.lastrowid
+                cur = con.execute("INSERT INTO sales(customer_id,total_amount,total_cost,total_profit,payment_type,sale_date,discount,cashier,shop_id) VALUES(?,?,?,?,?,?,?,?,?)", (cid, tot, cost, prof, d.get('payment_type', 'Cash'), now, disc, d.get('cashier', 'Owner'), shop_id))
+        if USE_PG:
+            sid = con.execute("SELECT MAX(id) as id FROM sales").fetchone()['id']
+        else:
+            sid = cur.lastrowid
         for it in items:
             p = con.execute("SELECT * FROM products WHERE id=?", (it['product_id'],)).fetchone()
             sp = it.get('custom_price') or p['selling_price']
