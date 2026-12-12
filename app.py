@@ -664,7 +664,7 @@ def api_signup():
         return jsonify({"error":"This shop already has an Owner. Ask Owner to add you."}), 400
     try:
         c = db()
-        c.execute("INSERT INTO users(shop_name,name,phone,password,role,master_code) VALUES(?,?,?,?,?,?,?)",
+        c.execute("INSERT INTO users(shop_name,shop_id,name,phone,password,role,master_code) VALUES(?,?,?,?,?,?,?)",
                     (shop, shop_id, name, phone, generate_password_hash(pw), "Owner", generate_password_hash(master)))
         c.commit()
         c.close()
