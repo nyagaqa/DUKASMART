@@ -1,142 +1,118 @@
-import sqlite3, json, csv, io
+import json, csv, io, os, re
 from datetime import datetime, date, timedelta
-from flask import Flask, jsonify, send_file, request, render_template_string, Response
+from flask import Flask, jsonify, send_file, request, render_template_string, Response, session
 from werkzeug.security import generate_password_hash, check_password_hash
 try:
     from dotenv import load_dotenv
     load_dotenv()
-except:
-    pass
+except: pass
 try:
     import requests, base64
     HAS_REQUESTS = True
 except:
     HAS_REQUESTS = False
-import os
+try:
+    import psycopg2
+    import psycopg2.extras
+    HAS_PG = True
+except:
+    HAS_PG = False
+import sqlite3
+
 MPESA_CONSUMER_KEY = os.environ.get("MPESA_CONSUMER_KEY", "")
 MPESA_CONSUMER_SECRET = os.environ.get("MPESA_CONSUMER_SECRET", "")
 MPESA_SHORTCODE = os.environ.get("MPESA_SHORTCODE", "174379")
 MPESA_PASSKEY = os.environ.get("MPESA_PASSKEY", "")
 MPESA_CALLBACK_URL = os.environ.get("MPESA_CALLBACK_URL", "")
 MPESA_MODE = os.environ.get("MPESA_MODE", "SANDBOX")
+
 app = Flask(__name__)
 app.secret_key = os.environ.get("FLASK_SECRET", "change-me-in-production")
 app.config['SESSION_PERMANENT'] = True
 app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(days=30)
-@app.route('/fix-credit')
-def fix_credit():
-    import sqlite3
-    con = sqlite3.connect(DB)
-    con.row_factory = sqlite3.Row
-    cur = con.cursor()
-    cur.execute("SELECT * FROM customers")
-    out = []
-    for c in cur.fetchall():
-        cid = c['id']
-        credit_total = cur.execute("SELECT COALESCE(SUM(total_amount),0) FROM sales WHERE customer_id=? AND payment_type='Credit'", (cid,)).fetchone()[0] or 0
-        paid_total = cur.execute("SELECT COALESCE(SUM(amount),0) FROM credit_tx WHERE customer_id=? AND type='PAY'", (cid,)).fetchone()[0] or 0
-        new_owed = max(0, credit_total - paid_total)
-        cur.execute("UPDATE customers SET total_owed=? WHERE id=?", (new_owed, cid))
-        out.append(f"{c['name']}: credit {credit_total} - paid {paid_total} = owes {new_owed}")
-    con.commit(); con.close()
-    return '<br>'.join(out) + '<br><br>DONE - Reload Credit Book'
-@app.route('/backup')
-def backup():
-    if os.path.exists(DB):
-        return send_file(DB, as_attachment=True, download_name='tduka-backup.db')
-    return 'no db yet'
 
-@app.route('/clear-all')
-def clear_all():
-    import sqlite3
-    con = sqlite3.connect(DB)
-    cur = con.cursor()
-    cur.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")
-    for (t,) in cur.fetchall():
-        try:
-            cur.execute(f'DELETE FROM "{t}"')
-        except:
-            pass
-    con.commit(); con.close()
-    return 'CLEARED - all test data deleted. Go back to app.'
-@app.route('/icon.png')
-def icon():
-    return send_file('icon.png', mimetype='image/png')
+DATABASE_URL = os.environ.get("DATABASE_URL", "")
+USE_PG = bool(DATABASE_URL and HAS_PG)
 DB = "tduka.db"
+
+# --- ONE db() that works for BOTH SQLite and Postgres ---
 def db():
+    if USE_PG:
+        c = psycopg2.connect(DATABASE_URL, sslmode="require")
+        c.autocommit = False
+        return c
     c = sqlite3.connect(DB, timeout=30, check_same_thread=False)
     c.row_factory = sqlite3.Row
     return c
+
+def _q(q):
+    # Convert ? to %s for Postgres, fix date() and GROUP_CONCAT
+    if USE_PG:
+        q = q.replace("?", "%s")
+        q = q.replace("date(sale_date)", "CAST(sale_date AS DATE)")
+        q = q.replace("date(date)", "CAST(date AS DATE)")
+        q = q.replace("GROUP_CONCAT(", "STRING_AGG(")
+    return q
+
+def rows(q,a=()):
+    c=db()
+    cur=c.cursor(cursor_factory=psycopg2.extras.RealDictCursor) if USE_PG else c.cursor()
+    cur.execute(_q(q), a)
+    r=[dict(x) for x in cur.fetchall()]
+    c.close(); return r
+
+def one(q,a=()):
+    c=db()
+    cur=c.cursor(cursor_factory=psycopg2.extras.RealDictCursor) if USE_PG else c.cursor()
+    cur.execute(_q(q), a)
+    r=cur.fetchone()
+    c.close(); return dict(r) if r else None
+
+def _exec(c,q,a=()):
+    cur=c.cursor(cursor_factory=psycopg2.extras.RealDictCursor) if USE_PG else c.cursor()
+    cur.execute(_q(q), a)
+    return cur
+
 def init():
     con = db()
-    con.executescript("""
-    CREATE TABLE IF NOT EXISTS products(id INTEGER PRIMARY KEY,name TEXT,unit TEXT,buying_price REAL,selling_price REAL,floor_stock REAL,backroom_stock REAL,reorder_level REAL,category TEXT,description TEXT,size TEXT,colour TEXT,expiry TEXT,image_url TEXT,shop_id TEXT);
-    CREATE TABLE IF NOT EXISTS customers(id INTEGER PRIMARY KEY,name TEXT,phone TEXT,credit_limit REAL,total_owed REAL,due_date TEXT,created_at TEXT,last_method TEXT,shop_id TEXT);
-    CREATE TABLE IF NOT EXISTS suppliers(id INTEGER PRIMARY KEY,name TEXT,phone TEXT,location TEXT);
-    CREATE TABLE IF NOT EXISTS staff(id INTEGER PRIMARY KEY,name TEXT,role TEXT,pin TEXT,salary REAL,online INTEGER,last_paid TEXT);
-    CREATE TABLE IF NOT EXISTS sales(id INTEGER PRIMARY KEY,customer_id INTEGER,total_amount REAL,total_cost REAL,total_profit REAL,payment_type TEXT,sale_date TEXT,discount REAL,cashier TEXT,shop_id TEXT);
-    CREATE TABLE IF NOT EXISTS sale_items(id INTEGER PRIMARY KEY,sale_id INTEGER,product_id INTEGER,qty REAL,selling_price REAL,buying_price REAL,profit REAL);
-    CREATE TABLE IF NOT EXISTS expenses(id INTEGER PRIMARY KEY,title TEXT,amount REAL,category TEXT,date TEXT);
-    CREATE TABLE IF NOT EXISTS credit_tx(id INTEGER PRIMARY KEY,customer_id INTEGER,type TEXT,amount REAL,balance_after REAL,due_date TEXT,method TEXT,created_at TEXT);
-    CREATE TABLE IF NOT EXISTS receipts(id INTEGER PRIMARY KEY,sale_id INTEGER,code TEXT,total REAL,method TEXT,customer TEXT,items_json TEXT,date TEXT);
-    CREATE TABLE IF NOT EXISTS mpesa_pending(id INTEGER PRIMARY KEY, checkout_id TEXT UNIQUE, phone TEXT, amount REAL, items_json TEXT, discount REAL, cashier TEXT, shop_id TEXT, status TEXT, mpesa_code TEXT, created_at TEXT);
-    CREATE TABLE IF NOT EXISTS payroll(id INTEGER PRIMARY KEY,staff_id INTEGER,staff_name TEXT,amount REAL,method TEXT,date TEXT);
-    CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY,shop_name TEXT,name TEXT,phone TEXT UNIQUE,password TEXT,role TEXT DEFAULT 'cashier',master_code TEXT,shop_id TEXT);
-    """)
+    def run(sql, args=()):
+        cur = con.cursor(cursor_factory=psycopg2.extras.RealDictCursor) if USE_PG else con.cursor()
+        # Postgres: INTEGER PRIMARY KEY -> SERIAL PRIMARY KEY
+        if USE_PG:
+            sql = sql.replace("INTEGER PRIMARY KEY", "SERIAL PRIMARY KEY").replace("?", "%s")
+        cur.execute(sql, args)
+        return cur
+    def cnt(table):
+        r = run(f"SELECT COUNT(*) as c FROM {table}").fetchone()
+        return list(dict(r).values())[0] if isinstance(r, dict) else r[0]
+
+    tables = [
+        "CREATE TABLE IF NOT EXISTS products(id INTEGER PRIMARY KEY,name TEXT,unit TEXT,buying_price REAL,selling_price REAL,floor_stock REAL,backroom_stock REAL,reorder_level REAL,category TEXT,description TEXT,size TEXT,colour TEXT,expiry TEXT,image_url TEXT,shop_id TEXT)",
+        "CREATE TABLE IF NOT EXISTS customers(id INTEGER PRIMARY KEY,name TEXT,phone TEXT,credit_limit REAL,total_owed REAL,due_date TEXT,created_at TEXT,last_method TEXT,shop_id TEXT)",
+        "CREATE TABLE IF NOT EXISTS suppliers(id INTEGER PRIMARY KEY,name TEXT,phone TEXT,location TEXT)",
+        "CREATE TABLE IF NOT EXISTS staff(id INTEGER PRIMARY KEY,name TEXT,role TEXT,pin TEXT,salary REAL,online INTEGER,last_paid TEXT)",
+        "CREATE TABLE IF NOT EXISTS sales(id INTEGER PRIMARY KEY,customer_id INTEGER,total_amount REAL,total_cost REAL,total_profit REAL,payment_type TEXT,sale_date TEXT,discount REAL,cashier TEXT,shop_id TEXT)",
+        "CREATE TABLE IF NOT EXISTS sale_items(id INTEGER PRIMARY KEY,sale_id INTEGER,product_id INTEGER,qty REAL,selling_price REAL,buying_price REAL,profit REAL)",
+        "CREATE TABLE IF NOT EXISTS expenses(id INTEGER PRIMARY KEY,title TEXT,amount REAL,category TEXT,date TEXT)",
+        "CREATE TABLE IF NOT EXISTS credit_tx(id INTEGER PRIMARY KEY,customer_id INTEGER,type TEXT,amount REAL,balance_after REAL,due_date TEXT,method TEXT,created_at TEXT)",
+        "CREATE TABLE IF NOT EXISTS receipts(id INTEGER PRIMARY KEY,sale_id INTEGER,code TEXT,total REAL,method TEXT,customer TEXT,items_json TEXT,date TEXT)",
+        "CREATE TABLE IF NOT EXISTS mpesa_pending(id INTEGER PRIMARY KEY, checkout_id TEXT UNIQUE, phone TEXT, amount REAL, items_json TEXT, discount REAL, cashier TEXT, shop_id TEXT, status TEXT, mpesa_code TEXT, created_at TEXT)",
+        "CREATE TABLE IF NOT EXISTS payroll(id INTEGER PRIMARY KEY,staff_id INTEGER,staff_name TEXT,amount REAL,method TEXT,date TEXT)",
+        "CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY,shop_name TEXT,name TEXT,phone TEXT UNIQUE,password TEXT,role TEXT DEFAULT 'cashier',master_code TEXT,shop_id TEXT)",
+    ]
+    for t in tables:
+        try: run(t)
+        except Exception as e: print("init table skip:", e)
+    con.commit()
     try:
-      con.execute("ALTER TABLE users ADD COLUMN master_code TEXT")
-      con.commit()
-    except:
-      pass
-    try:
-      con.execute("ALTER TABLE users ADD COLUMN shop_id TEXT")
-      con.commit()
-    except:
-      pass
-    try:
-        if con.execute("SELECT COUNT(*) FROM suppliers").fetchone()[0]==-1:
-            con.execute("INSERT INTO suppliers VALUES(1,'Kamau Wholesalers','0720000111','Nairobi')")
-        if con.execute("SELECT COUNT(*) FROM staff").fetchone()[0]==-1:
-            con.execute("INSERT INTO staff VALUES(1,'Owner','Owner','9999',0,1,''),(2,'Kevin','Cashier','1111',15000,1,''),(3,'Manager','Manager','5555',20000,1,'')")
+        if cnt("suppliers")==0:
+            run("INSERT INTO suppliers VALUES(1,'Kamau Wholesalers','0720000111','Nairobi')")
+        if cnt("staff")==0:
+            run("INSERT INTO staff VALUES(1,'Owner','Owner','9999',0,1,'')")
     except: pass
-    if con.execute("SELECT COUNT(*) FROM products").fetchone()[0] == -1:
-        P = [
-            ('Cooking Oil - Loose','L',250,300,20,0,5,'Food','Loose - 1L','','','','','shop1'),
-            ('Milk - Loose','L',100,130,20,0,5,'Dairy','Loose - 1L','','','2027-06-01','','shop1'),
-            ('Keg - Loose','L',100,100,20,20,5,'Club','Keg Cup/Jug','','','','','shop1'),
-            ('Wire - Loose (Metre)','M',80,120,100,50,10,'Hardware','Loose - 1 Metre','','','','','shop1'),
-            ('Carpet - Loose (Metre)','M',500,800,50,20,5,'Hardware','Loose - 1 Metre','','','','','shop1'),
-            ('Sugar - Loose','Kg',150,180,10,5,2,'Food','Loose - 1Kg','','','','','shop1'),
-            ('Sugar','bags',280,340,30,20,10,'Food','10kg','','','','','shop1'),
-            ('Rice','bags',300,380,22,15,10,'Food','2kg','','','','','shop1'),
-            ('Bread','pcs',60,80,40,0,10,'Food','400g','','','','','shop1'),
-            ('Tusker','bottles',180,250,30,20,10,'Club','500ml','','','','','shop1'),
-            ('Pilsner','bottles',170,240,25,15,10,'Club','500ml','','','','','shop1'),
-            ('Whisky - Tot','bottles',1500,150,10,5,2,'Club','Tot - 30ml','','','','','shop1'),
-            ('Dress','pcs',800,1200,10,5,3,'Boutique','Dress','M','Red','','','shop1'),
-            ('Shirt','pcs',500,800,12,5,3,'Boutique','Shirt','L','Blue','','','shop1'),
-            ('Exercise Book','pcs',50,80,50,20,10,'Bookshop','A4','','','','','shop1'),
-            ('Pen','pcs',20,35,100,50,20,'Bookshop','Pen','','','','','shop1'),
-            ('Paracetamol','boxes',80,120,20,10,5,'Pharmacy','20 tabs','','','2027-06-01','','shop1'),
-            ('Cement','bags',650,750,20,10,5,'Hardware','50kg','','','','','shop1'),
-            ('Maize Seeds','bags',400,550,15,10,5,'Agrovet','2kg','','','','','shop1'),
-            ('K-Gas 6kg - Refill','cylinder',950,1000,5,5,2,'Gas','Refill - Bring Empty','','','','','shop1'),
-            ('K-Gas 6kg - New','cylinder',4000,4500,3,2,1,'Gas','New - With Cylinder','','','','','shop1'),
-            ('Progas 6kg - Refill','cylinder',950,1000,5,5,2,'Gas','Refill - Bring Empty','','','','','shop1'),
-            ('Progas 6kg - New','cylinder',3000,3500,3,2,1,'Gas','New - With Cylinder','','','','','shop1'),
-            ('K-Gas 13kg - Refill','cylinder',2100,2200,3,2,1,'Gas','Refill - Bring Empty','','','','','shop1'),
-            ('K-Gas 13kg - New','cylinder',6000,6500,2,1,1,'Gas','New - With Cylinder','','','','','shop1'),
-        ]
-        for p in P:
-            con.execute("INSERT INTO products(name,unit,buying_price,selling_price,floor_stock,backroom_stock,reorder_level,category,description,size,colour,expiry,image_url,shop_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)", p)
-        td = date.today().isoformat(); due = (date.today()+timedelta(days=7)).isoformat()
-        con.execute("INSERT INTO customers(name,phone,credit_limit,total_owed,due_date,created_at,last_method,shop_id) VALUES('Peter M.','0722111222',5000,500,?,?,'Cash','shop1')", (due, td))
     con.commit(); con.close()
+
 init()
-def rows(q,a=()):
-    c=db(); r=[dict(x) for x in c.execute(q,a).fetchall()]; c.close(); return r
-def one(q,a=()):
-    c=db(); r=c.execute(q,a).fetchone(); c.close(); return dict(r) if r else None
 def mpesa_token():
     if not HAS_REQUESTS: return None
     url = "https://sandbox.safaricom.co.ke/oauth/v1/generate?grant_type=client_credentials" if MPESA_MODE=="SANDBOX" else "https://api.safaricom.co.ke/oauth/v1/generate?grant_type=client_credentials"
@@ -144,6 +120,51 @@ def mpesa_token():
         r = requests.get(url, auth=(MPESA_CONSUMER_KEY, MPESA_CONSUMER_SECRET), timeout=15)
         return r.json().get("access_token")
     except: return None
+
+@app.route('/fix-credit')
+def fix_credit():
+    con = db()
+    cur = con.cursor(cursor_factory=psycopg2.extras.RealDictCursor) if USE_PG else con.cursor()
+    def Q(q): return q.replace("?", "%s") if USE_PG else q
+    cur.execute(Q("SELECT * FROM customers"))
+    customers = cur.fetchall()
+    out = []
+    for c in customers:
+        cid = c['id'] if isinstance(c, dict) else c[0]
+        name = c['name'] if isinstance(c, dict) else c[1]
+        cur.execute(Q("SELECT COALESCE(SUM(total_amount),0) FROM sales WHERE customer_id=? AND payment_type='Credit'"), (cid,))
+        credit_total = list(dict(cur.fetchone()).values())[0] or 0
+        cur.execute(Q("SELECT COALESCE(SUM(amount),0) FROM credit_tx WHERE customer_id=? AND type='PAY'"), (cid,))
+        paid_total = list(dict(cur.fetchone()).values())[0] or 0
+        new_owed = max(0, credit_total - paid_total)
+        cur.execute(Q("UPDATE customers SET total_owed=? WHERE id=?"), (new_owed, cid))
+        out.append(f"{name}: credit {credit_total} - paid {paid_total} = owes {new_owed}")
+    con.commit(); con.close()
+    return '<br>'.join(out) + '<br><br>DONE - Reload Credit Book'
+
+@app.route('/backup')
+def backup():
+    if USE_PG:
+        return 'Backup disabled on Postgres - use Render Postgres backups in Dashboard'
+    if os.path.exists(DB):
+        return send_file(DB, as_attachment=True, download_name='tduka-backup.db')
+    return 'no db yet'
+
+@app.route('/clear-all')
+def clear_all():
+    con = db()
+    cur = con.cursor(cursor_factory=psycopg2.extras.RealDictCursor) if USE_PG else con.cursor()
+    if USE_PG:
+        cur.execute("SELECT table_name FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE'")
+        tables = [list(dict(r).values())[0] for r in cur.fetchall()]
+    else:
+        cur.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")
+        tables = [r[0] for r in cur.fetchall()]
+    for t in tables:
+        try: cur.execute(f'DELETE FROM "{t}"')
+        except: pass
+    con.commit(); con.close()
+    return 'CLEARED - all test data deleted. Go back to app.'
 HTML = r"""<!DOCTYPE html><html><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>DukaSmart</title><style>body #topBar,body #bottomNav{display:none}
 :root{--bg:#000000;--card:#171A21;--card2:#1D212B;--line:#2A2F3A;--text:#F2F3F5;--muted:#9AA3B2;--green:#12B981;--blue:#2563EB;--red:#DC2626;--amber:#EAB308}
 *{box-sizing:border-box}body{margin:0;font-family:Inter,Arial,sans-serif;background-color:#000000;background-image:url('https://images.unsplash.com/photo-1611974789855-9c2a0a7236a3');background-size:cover;background-position:center;background-attachment:fixed;background-repeat:no-repeat;color:var(--text);padding-bottom:120px}
