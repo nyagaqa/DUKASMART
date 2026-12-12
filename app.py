@@ -1206,7 +1206,7 @@ def sell():
                     return jsonify({"ok": False, "error": "Credit limit exceeded"}), 400
                 con.execute("UPDATE customers SET total_owed=total_owed+?, due_date=?, last_method='Credit' WHERE id=?", (tot, due, cid))
             else:
-                cur = con.execute("INSERT INTO customers(name,phone,credit_limit,total_owed,due_date,created_at,last_method,shop_id) VALUES(?,?,?,?,?,?,?,?)", (cn, cp, 5000, tot, due, now, 'Credit', shop_id))
+        cur = con.execute("INSERT INTO customers(name,phone,credit_limit,total_owed,due_date,created_at,last_method,shop_id) VALUES(?,?,?,?,?,?,?,?)", (cn, cp, 5000, tot, due, now, 'Credit', shop_id))
                 if USE_PG:
                     cid = con.execute("SELECT MAX(id) as id FROM customers").fetchone()['id']
                 else:
