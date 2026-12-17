@@ -129,20 +129,24 @@ def init():
     tables = [
         "CREATE TABLE IF NOT EXISTS products(id INTEGER PRIMARY KEY,name TEXT,unit TEXT,buying_price REAL,selling_price REAL,floor_stock REAL,backroom_stock REAL,reorder_level REAL,category TEXT,description TEXT,size TEXT,colour TEXT,expiry TEXT,image_url TEXT,shop_id TEXT)",
         "CREATE TABLE IF NOT EXISTS customers(id INTEGER PRIMARY KEY,name TEXT,phone TEXT,credit_limit REAL,total_owed REAL,due_date TEXT,created_at TEXT,last_method TEXT,shop_id TEXT)",
-        "CREATE TABLE IF NOT EXISTS suppliers(id INTEGER PRIMARY KEY,name TEXT,phone TEXT,location TEXT)",
-        "CREATE TABLE IF NOT EXISTS staff(id INTEGER PRIMARY KEY,name TEXT,role TEXT,pin TEXT,salary REAL,online INTEGER,last_paid TEXT)",
+        "CREATE TABLE IF NOT EXISTS suppliers(id INTEGER PRIMARY KEY,name TEXT,phone TEXT,location,shop_id TEXT)",
+        "CREATE TABLE IF NOT EXISTS staff(id INTEGER PRIMARY KEY,name TEXT,role TEXT,pin TEXT,salary REAL,online INTEGER,last_paid,shop_id TEXT)",
         "CREATE TABLE IF NOT EXISTS sales(id INTEGER PRIMARY KEY,customer_id INTEGER,total_amount REAL,total_cost REAL,total_profit REAL,payment_type TEXT,sale_date TEXT,discount REAL,cashier TEXT,shop_id TEXT)",
         "CREATE TABLE IF NOT EXISTS sale_items(id INTEGER PRIMARY KEY,sale_id INTEGER,product_id INTEGER,qty REAL,selling_price REAL,buying_price REAL,profit REAL)",
-        "CREATE TABLE IF NOT EXISTS expenses(id INTEGER PRIMARY KEY,title TEXT,amount REAL,category TEXT,date TEXT)",
+        "CREATE TABLE IF NOT EXISTS expenses(id INTEGER PRIMARY KEY,title TEXT,amount REAL,category TEXT,date TEXT,shop_id TEXT)",
         "CREATE TABLE IF NOT EXISTS credit_tx(id INTEGER PRIMARY KEY,customer_id INTEGER,type TEXT,amount REAL,balance_after REAL,due_date TEXT,method TEXT,created_at TEXT)",
         "CREATE TABLE IF NOT EXISTS receipts(id INTEGER PRIMARY KEY,sale_id INTEGER,code TEXT,total REAL,method TEXT,customer TEXT,items_json TEXT,date TEXT)",
         "CREATE TABLE IF NOT EXISTS mpesa_pending(id INTEGER PRIMARY KEY, checkout_id TEXT UNIQUE, phone TEXT, amount REAL, items_json TEXT, discount REAL, cashier TEXT, shop_id TEXT, status TEXT, mpesa_code TEXT, created_at TEXT)",
-        "CREATE TABLE IF NOT EXISTS payroll(id INTEGER PRIMARY KEY,staff_id INTEGER,staff_name TEXT,amount REAL,method TEXT,date TEXT)",
+        "CREATE TABLE IF NOT EXISTS payroll(id INTEGER PRIMARY KEY,staff_id INTEGER,staff_name TEXT,amount REAL,method TEXT,date TEXT,shop_id TEXT)",
         "CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY,shop_name TEXT,name TEXT,phone TEXT UNIQUE,password TEXT,role TEXT DEFAULT 'cashier',master_code TEXT,shop_id TEXT)",
     ]
     for t in tables:
         try: run(t)
         except Exception as e: print("init table skip:", e)
+    con.commit()
+    for _t in ["expenses","payroll","suppliers","staff"]:
+        try: run(f"ALTER TABLE {_t} ADD COLUMN IF NOT EXISTS shop_id TEXT") if USE_PG else run(f"ALTER TABLE {_t} ADD COLUMN shop_id TEXT")
+        except Exception as e: print("shop_id skip", _t, e)
     con.commit()
     try:
         if cnt("suppliers")==0:
