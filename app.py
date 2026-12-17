@@ -1058,9 +1058,10 @@ def api_pay_credit():
     con.execute("INSERT INTO credit_tx(customer_id,type,amount,balance_after,due_date,method,created_at) VALUES(?,?,?,?,?,?,?)", (d.get('customer_id'), 'PAY', amt, new, c['due_date'], d.get('method', 'Cash'), datetime.now().isoformat()))
     # Profit only now - realize deferred profit from credit sales
     credit_sales = con.execute("SELECT id,total_amount FROM sales WHERE customer_id=? AND payment_type='Credit'", (d.get('customer_id'),)).fetchall()
-    total_credit = sum([r[1] or 0 for r in credit_sales]) if credit_sales else 0
+    total_credit = sum([(r['total_amount'] or 0) for r in credit_sales]) if credit_sales else 0
     total_deferred = 0
-    for (sid, _) in credit_sales:
+    for r in credit_sales:
+        sid = r['id']
         r = con.execute("SELECT COALESCE(SUM(profit),0) FROM sale_items WHERE sale_id=?", (sid,)).fetchone()
         total_deferred += r[0] if r else 0
     already = con.execute("SELECT COALESCE(SUM(total_profit),0) FROM sales WHERE customer_id=? AND payment_type!='Credit' AND sale_date > (SELECT MIN(sale_date) FROM sales WHERE customer_id=? AND payment_type='Credit')", (d.get('customer_id'), d.get('customer_id'))).fetchone()[0] or 0
