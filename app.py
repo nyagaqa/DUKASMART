@@ -846,31 +846,31 @@ def api_data():
     if "user_id" not in session: return jsonify({"error":"Login first"}), 401
     sid = session.get("shop_id") or "shop1"
     t = date.today().isoformat()
-    s = one("SELECT COALESCE(SUM(total_amount),0) s, COALESCE(SUM(total_profit),0) p, COUNT(*) c FROM sales WHERE date(sale_date)=?", (t,))
-    e = one("SELECT COALESCE(SUM(amount),0) e FROM expenses WHERE date(date)=?", (t,))
-    low = rows("SELECT * FROM products WHERE floor_stock<=reorder_level")
+    s = one("SELECT COALESCE(SUM(total_amount),0) s, COALESCE(SUM(total_profit),0) p, COUNT(*) c FROM sales WHERE date(sale_date)=? AND (shop_id=? OR shop_id='shop1' OR shop_id IS NULL)", (t, sid))
+    e = one("SELECT COALESCE(SUM(amount),0) e FROM expenses WHERE date(date)=? AND (shop_id=? OR shop_id='shop1' OR shop_id IS NULL)", (t, sid))
+    low = rows("SELECT * FROM products WHERE floor_stock<=reorder_level AND (shop_id=? OR shop_id='shop1' OR shop_id IS NULL)", (sid,))
     labels = []
     sa = []
     pa = []
     for i in range(6, -1, -1):
         d = (date.today() - timedelta(days=i)).isoformat()
-        r = one("SELECT COALESCE(SUM(total_amount),0) s, COALESCE(SUM(total_profit),0) p FROM sales WHERE date(sale_date)=?", (d,))
+        r = one("SELECT COALESCE(SUM(total_amount),0) s, COALESCE(SUM(total_profit),0) p FROM sales WHERE date(sale_date)=? AND (shop_id=? OR shop_id='shop1' OR shop_id IS NULL)", (d, sid))
         labels.append(datetime.strptime(d, "%Y-%m-%d").strftime("%a"))
         sa.append(r['s'])
         pa.append(r['p'])
     today = {"sales": s['s'], "profit": s['p'] - e['e'], "expenses": e['e'], "cost": s['s'] - s['p'], "count": s['c'], "low_names": ", ".join([x['name'] for x in low[:3]])}
     try:
-        sl = rows("SELECT s.*, c.name as customer_name, GROUP_CONCAT(si.qty||'x '||p.name,', ') items FROM sales s LEFT JOIN customers c ON c.id=s.customer_id LEFT JOIN sale_items si ON si.sale_id=s.id LEFT JOIN products p ON p.id=si.product_id GROUP BY s.id ORDER BY s.id DESC LIMIT 30")
+        sl = rows("SELECT s.*, c.name as customer_name, GROUP_CONCAT(si.qty||'x '||p.name,', ') items FROM sales s LEFT JOIN customers c ON c.id=s.customer_id LEFT JOIN sale_items si ON si.sale_id=s.id LEFT JOIN products p ON p.id=si.product_id WHERE (s.shop_id=? OR s.shop_id='shop1' OR s.shop_id IS NULL) GROUP BY s.id ORDER BY s.id DESC LIMIT 30", (sid,))
     except:
-        sl = rows("SELECT * FROM sales ORDER BY id DESC LIMIT 30")
+        sl = rows("SELECT * FROM sales WHERE shop_id=? OR shop_id='shop1' OR shop_id IS NULL ORDER BY id DESC LIMIT 30", (sid,))
         for _s in sl:
             _s['customer_name'] = 'Walk-in'
             _s['items'] = '-'
     _prods = rows("SELECT * FROM products WHERE shop_id=? OR shop_id='shop1' OR shop_id IS NULL", (sid,))
-    _sold = {r['product_id']: r['sold'] for r in rows("SELECT product_id, COALESCE(SUM(qty),0) sold FROM sale_items GROUP BY product_id")}
+    _sold = {r['product_id']: r['sold'] for r in rows("SELECT si.product_id, COALESCE(SUM(si.qty),0) sold FROM sale_items si JOIN sales s ON s.id=si.sale_id WHERE s.shop_id=? OR s.shop_id='shop1' OR s.shop_id IS NULL GROUP BY si.product_id", (sid,))}
     for _p in _prods:
         _p['sold_total'] = _sold.get(_p['id'], 0)
-    return jsonify({"products": _prods, "customers": rows("SELECT * FROM customers WHERE shop_id=? OR shop_id='shop1' OR shop_id IS NULL ORDER BY total_owed DESC", (sid,)), "suppliers": rows("SELECT * FROM suppliers"), "staff": rows("SELECT * FROM staff"), "sales": sl, "expenses": rows("SELECT * FROM expenses ORDER BY id DESC LIMIT 30"), "payroll": rows("SELECT * FROM payroll ORDER BY id DESC LIMIT 30"), "today": today, "week": {"labels": labels, "sales": sa, "profit": pa}})
+    return jsonify({"products": _prods, "customers": rows("SELECT * FROM customers WHERE shop_id=? OR shop_id='shop1' OR shop_id IS NULL ORDER BY total_owed DESC", (sid,)), "suppliers": rows("SELECT * FROM suppliers WHERE shop_id=? OR shop_id='shop1' OR shop_id IS NULL ORDER BY name", (sid,)), "staff": rows("SELECT * FROM staff WHERE shop_id=? OR shop_id='shop1' OR shop_id IS NULL", (sid,)), "sales": sl, "expenses": rows("SELECT * FROM expenses WHERE shop_id=? OR shop_id='shop1' OR shop_id IS NULL ORDER BY id DESC LIMIT 30", (sid,)), "payroll": rows("SELECT * FROM payroll WHERE shop_id=? OR shop_id='shop1' OR shop_id IS NULL ORDER BY id DESC LIMIT 30", (sid,)), "today": today, "week": {"labels": labels, "sales": sa, "profit": pa}})
 
 @app.route("/api/closing")
 def api_closing():
