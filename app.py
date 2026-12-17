@@ -163,6 +163,7 @@ def mpesa_token():
 
 @app.route('/fix-credit')
 def fix_credit():
+    if session.get("role") != "Owner": return "Login as Owner first", 403
     con = db()
     cur = con.cursor() if USE_PG else con.cursor()
     def Q(q): return q.replace("?", "%s") if USE_PG else q
@@ -184,6 +185,7 @@ def fix_credit():
 
 @app.route('/backup')
 def backup():
+    if session.get("role") != "Owner": return "Login as Owner first", 403
     if USE_PG:
         return 'Backup disabled on Postgres - use Render Postgres backups in Dashboard'
     if os.path.exists(DB):
@@ -192,6 +194,8 @@ def backup():
 
 @app.route('/clear-all')
 def clear_all():
+    if session.get("role") != "Owner": return "Login as Owner first", 403
+    if request.args.get("confirm") != "DELETE": return "Add ?confirm=DELETE to clear all", 400
     con = db()
     cur = con.cursor() if USE_PG else con.cursor()
     if USE_PG:
