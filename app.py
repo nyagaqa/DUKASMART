@@ -844,6 +844,7 @@ def api_list_users():
 @app.route("/api/data")
 def api_data():
     if "user_id" not in session: return jsonify({"error":"Login first"}), 401
+    sid = session.get("shop_id") or "shop1"
     t = date.today().isoformat()
     s = one("SELECT COALESCE(SUM(total_amount),0) s, COALESCE(SUM(total_profit),0) p, COUNT(*) c FROM sales WHERE date(sale_date)=?", (t,))
     e = one("SELECT COALESCE(SUM(amount),0) e FROM expenses WHERE date(date)=?", (t,))
@@ -865,11 +866,11 @@ def api_data():
         for _s in sl:
             _s['customer_name'] = 'Walk-in'
             _s['items'] = '-'
-    _prods = rows("SELECT * FROM products")
+    _prods = rows("SELECT * FROM products WHERE shop_id=? OR shop_id='shop1' OR shop_id IS NULL", (sid,))
     _sold = {r['product_id']: r['sold'] for r in rows("SELECT product_id, COALESCE(SUM(qty),0) sold FROM sale_items GROUP BY product_id")}
     for _p in _prods:
         _p['sold_total'] = _sold.get(_p['id'], 0)
-    return jsonify({"products": _prods, "customers": rows("SELECT * FROM customers ORDER BY total_owed DESC"), "suppliers": rows("SELECT * FROM suppliers"), "staff": rows("SELECT * FROM staff"), "sales": sl, "expenses": rows("SELECT * FROM expenses ORDER BY id DESC LIMIT 30"), "payroll": rows("SELECT * FROM payroll ORDER BY id DESC LIMIT 30"), "today": today, "week": {"labels": labels, "sales": sa, "profit": pa}})
+    return jsonify({"products": _prods, "customers": rows("SELECT * FROM customers WHERE shop_id=? OR shop_id='shop1' OR shop_id IS NULL ORDER BY total_owed DESC", (sid,)), "suppliers": rows("SELECT * FROM suppliers"), "staff": rows("SELECT * FROM staff"), "sales": sl, "expenses": rows("SELECT * FROM expenses ORDER BY id DESC LIMIT 30"), "payroll": rows("SELECT * FROM payroll ORDER BY id DESC LIMIT 30"), "today": today, "week": {"labels": labels, "sales": sa, "profit": pa}})
 
 @app.route("/api/closing")
 def api_closing():
