@@ -982,12 +982,12 @@ def api_export():
     con.close()
     return Response(out.getvalue(), mimetype='text/csv', headers={'Content-Disposition': f'attachment;filename={t}.csv'})
 
-@app.route("/api/products", methods=["POST"])
+f@app.route("/api/products", methods=["POST"])
 def api_add_product():
     d = request.json or {}
     con = db()
     try:
-        shop_id = d.get('shop_id') or 'shop1'
+        shop_id = session.get('shop_id') or d.get('shop_id') or 'shop1'
         if shop_id == 'all':
             shop_id = 'shop1'
         floor = float(d.get('stock') or 0)
@@ -1002,7 +1002,7 @@ def api_add_product():
 @app.route("/api/products/edit", methods=["POST"])
 def api_edit_product():
     d = request.json or {}
-    shop_id = d.get('shop_id') or 'shop1'
+    shop_id = session.get('shop_id') or d.get('shop_id') or 'shop1'
     con = db()
     con.execute("UPDATE products SET buying_price=?, selling_price=?, floor_stock=?, backroom_stock=?, reorder_level=? WHERE id=? AND (?='all' OR shop_id=?)", (float(d.get('buying_price') or 0), float(d.get('selling_price') or 0), float(d.get('floor_stock') or 0), float(d.get('backroom_stock') or 0), float(d.get('reorder_level') or 10), d.get('id'), shop_id, shop_id))
     con.commit()
@@ -1012,7 +1012,7 @@ def api_edit_product():
 @app.route("/api/products/photo", methods=["POST"])
 def api_photo():
     d = request.json or {}
-    shop_id = d.get('shop_id') or 'shop1'
+    shop_id = session.get('shop_id') or d.get('shop_id') or 'shop1'
     con = db()
     con.execute("UPDATE products SET image_url=? WHERE id=? AND (?='all' OR shop_id=?)", (d.get('image_url'), d.get('id'), shop_id, shop_id))
     con.commit()
@@ -1022,7 +1022,7 @@ def api_photo():
 @app.route("/api/products/delete", methods=["POST"])
 def api_del_prod():
     d = request.json or {}
-    shop_id = d.get('shop_id') or 'shop1'
+    shop_id = session.get('shop_id') or d.get('shop_id') or 'shop1'
     con = db()
     con.execute("DELETE FROM products WHERE id=? AND (?='all' OR shop_id=?)", (d.get('id'), shop_id, shop_id))
     con.commit()
@@ -1032,7 +1032,7 @@ def api_del_prod():
 @app.route("/api/products/backroom", methods=["POST"])
 def api_backroom():
     d = request.json or {}
-    shop_id = d.get('shop_id') or 'shop1'
+    shop_id = session.get('shop_id') or d.get('shop_id') or 'shop1'
     con = db()
     con.execute("UPDATE products SET backroom_stock=backroom_stock+? WHERE id=? AND (?='all' OR shop_id=?)", (float(d.get('qty') or 0), d.get('id'), shop_id, shop_id))
     con.commit()
@@ -1042,7 +1042,7 @@ def api_backroom():
 @app.route("/api/products/move", methods=["POST"])
 def api_move():
     d = request.json or {}
-    shop_id = d.get('shop_id') or 'shop1'
+    shop_id = session.get('shop_id') or d.get('shop_id') or 'shop1'
     con = db()
     p = con.execute("SELECT * FROM products WHERE id=? AND (?='all' OR shop_id=?)", (d.get('id'), shop_id, shop_id)).fetchone()
     q = float(d.get('qty') or 0)
@@ -1057,7 +1057,7 @@ def api_move():
 @app.route("/api/customers", methods=["POST"])
 def api_add_cust():
     d = request.json or {}
-    shop_id = d.get('shop_id') or 'shop1'
+    shop_id = session.get('shop_id') or d.get('shop_id') or 'shop1'
     if shop_id == 'all': shop_id = 'shop1'
     con = db()
     now = datetime.now().isoformat()
@@ -1069,7 +1069,7 @@ def api_add_cust():
 @app.route("/api/customers/delete", methods=["POST"])
 def api_del_cust():
     d = request.json or {}
-    shop_id = d.get('shop_id') or 'shop1'
+    shop_id = session.get('shop_id') or d.get('shop_id') or 'shop1'
     con = db()
     con.execute("DELETE FROM customers WHERE id=? AND (?='all' OR shop_id=?)", (d.get('id'), shop_id, shop_id))
     con.commit()
@@ -1079,7 +1079,7 @@ def api_del_cust():
 @app.route("/api/credit/pay", methods=["POST"])
 def api_pay_credit():
     d = request.json or {}
-    shop_id = d.get('shop_id') or 'shop1'
+    shop_id = session.get('shop_id') or d.get('shop_id') or 'shop1'
     con = db()
     c = con.execute("SELECT * FROM customers WHERE id=? AND (?='all' OR shop_id=?)", (d.get('customer_id'), shop_id, shop_id)).fetchone()
     if not c:
@@ -1112,7 +1112,7 @@ def api_pay_credit():
 @app.route("/api/expenses", methods=["POST"])
 def api_exp():
     d = request.json or {}
-    shop_id = d.get('shop_id') or 'shop1'
+    shop_id = session.get('shop_id') or d.get('shop_id') or 'shop1'
     if shop_id == 'all': shop_id = 'shop1'
     con = db()
     con.execute("INSERT INTO expenses(title,amount,category,date,shop_id) VALUES(?,?,?,?,?)", (d.get('title'), float(d.get('amount') or 0), d.get('category', 'General'), date.today().isoformat(), shop_id))
@@ -1123,7 +1123,7 @@ def api_exp():
 @app.route("/api/expenses/delete", methods=["POST"])
 def api_del_exp():
     d = request.json or {}
-    shop_id = d.get('shop_id') or 'shop1'
+    shop_id = session.get('shop_id') or d.get('shop_id') or 'shop1'
     con = db()
     con.execute("DELETE FROM expenses WHERE id=? AND (?='all' OR shop_id=?)", (d.get('id'), shop_id, shop_id))
     con.commit()
@@ -1133,7 +1133,7 @@ def api_del_exp():
 @app.route("/api/suppliers", methods=["POST"])
 def api_sup():
     d = request.json or {}
-    shop_id = d.get('shop_id') or 'shop1'
+    shop_id = session.get('shop_id') or d.get('shop_id') or 'shop1'
     if shop_id == 'all': shop_id = 'shop1'
     con = db()
     con.execute("INSERT INTO suppliers(name,phone,location,shop_id) VALUES(?,?,?,?)", (d.get('name'), d.get('phone', ''), d.get('location', ''), shop_id))
@@ -1144,7 +1144,7 @@ def api_sup():
 @app.route("/api/suppliers/delete", methods=["POST"])
 def api_del_sup():
     d = request.json or {}
-    shop_id = d.get('shop_id') or 'shop1'
+    shop_id = session.get('shop_id') or d.get('shop_id') or 'shop1'
     con = db()
     con.execute("DELETE FROM suppliers WHERE id=? AND (?='all' OR shop_id=?)", (d.get('id'), shop_id, shop_id))
     con.commit()
@@ -1154,7 +1154,7 @@ def api_del_sup():
 @app.route("/api/staff", methods=["POST"])
 def api_staff():
     d = request.json or {}
-    shop_id = d.get('shop_id') or 'shop1'
+    shop_id = session.get('shop_id') or d.get('shop_id') or 'shop1'
     if shop_id == 'all': shop_id = 'shop1'
     con = db()
     con.execute("INSERT INTO staff(name,role,pin,salary,online,last_paid,shop_id) VALUES(?,?,?,?,1,'',?)", (d.get('name'), d.get('role', 'Cashier'), d.get('pin', ''), float(d.get('salary') or 0), shop_id))
@@ -1165,7 +1165,7 @@ def api_staff():
 @app.route("/api/staff/delete", methods=["POST"])
 def api_del_staff():
     d = request.json or {}
-    shop_id = d.get('shop_id') or 'shop1'
+    shop_id = session.get('shop_id') or d.get('shop_id') or 'shop1'
     con = db()
     con.execute("DELETE FROM staff WHERE id=? AND (?='all' OR shop_id=?)", (d.get('id'), shop_id, shop_id))
     con.commit()
@@ -1175,7 +1175,7 @@ def api_del_staff():
 @app.route("/api/staff/pay", methods=["POST"])
 def api_pay_staff():
     d = request.json or {}
-    shop_id = d.get('shop_id') or 'shop1'
+    shop_id = session.get('shop_id') or d.get('shop_id') or 'shop1'
     con = db()
     s = con.execute("SELECT * FROM staff WHERE id=? AND (?='all' OR shop_id=?)", (d.get('staff_id'), shop_id, shop_id)).fetchone()
     if not s:
@@ -1211,7 +1211,7 @@ def api_stk():
 @app.route("/api/sell", methods=["POST"])
 def sell():
     d = request.json or {}
-    shop_id = d.get('shop_id') or 'shop1'
+    shop_id = session.get('shop_id') or d.get('shop_id') or 'shop1'
     con = db()
     try:
         items = d.get('items', [])
