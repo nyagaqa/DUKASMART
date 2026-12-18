@@ -1460,6 +1460,19 @@ def debug_shop_ids():
     out["session_shop_id"] = session.get("shop_id")
     con.close()
     return jsonify(out)
+@app.route("/api/debug/claim")
+def debug_claim():
+    if session.get("role") != "Owner":
+        return jsonify({"error": "Owner only"}), 403
+    con = db()
+    for sid, name in [("shop1", "My Duka"), ("shop1213", "Shop 1213")]:
+        ex = con.execute("SELECT * FROM shops WHERE id=?", (sid,)).fetchone()
+        if not ex:
+            con.execute("INSERT INTO shops(id,name,owner_id,owner_phone,created_at) VALUES(?,?,?,?,?)",
+                        (sid, name, session.get("user_id"), "", datetime.now().isoformat()))
+    con.commit()
+    con.close()
+    return jsonify({"ok": True, "claimed": ["shop1", "shop1213"]})
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 5000))
     app.run(host="0.0.0.0", port=port, debug=True)
