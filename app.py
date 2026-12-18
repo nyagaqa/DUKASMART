@@ -1444,6 +1444,22 @@ def mpesa_status(checkout_id):
     r = one("SELECT * FROM mpesa_pending WHERE checkout_id=?", (checkout_id,))
     if not r: return jsonify({"status": "NOT_FOUND"})
     return jsonify({"status": r['status'], "mpesa_code": r.get('mpesa_code','')})
+@app.route("/api/debug/shop-ids")
+def debug_shop_ids():
+    if session.get("role") != "Owner":
+        return jsonify({"error": "Owner only"}), 403
+    con = db()
+    out = {}
+    for t in ("products", "sales", "customers", "expenses", "suppliers", "staff"):
+        try:
+            rows_ = con.execute(f"SELECT shop_id, COUNT(*) c FROM {t} GROUP BY shop_id").fetchall()
+            out[t] = [{"shop_id": r["shop_id"], "count": r["c"]} for r in rows_]
+        except Exception as e:
+            out[t] = str(e)
+    out["shops_table"] = [dict(r) for r in con.execute("SELECT id, name, owner_id FROM shops").fetchall()]
+    out["session_shop_id"] = session.get("shop_id")
+    con.close()
+    return jsonify(out)
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 5000))
     app.run(host="0.0.0.0", port=port, debug=True)
