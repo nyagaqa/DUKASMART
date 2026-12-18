@@ -1295,7 +1295,9 @@ def sell():
         cn = (d.get('customer_name') or '').strip()
         cp = (d.get('customer_phone') or '').strip()
         due = d.get('due_date') or (date.today() + timedelta(days=7)).isoformat()
-        shop_id = d.get('shop_id') if d.get('shop_id') and d.get('shop_id') != 'all' else 'shop1'
+        shop_id = session.get('shop_id') or shop_id
+        if shop_id == 'all':
+            shop_id = 'shop1'
         if is_cr:
             if not cn:
                 return jsonify({"ok": False, "error": "Type Customer Name"}), 400
@@ -1327,7 +1329,7 @@ def sell():
             p = con.execute("SELECT * FROM products WHERE id=? AND shop_id=?", (it['product_id'], shop_id)).fetchone()
             sp = it.get('custom_price') or p['selling_price']
             con.execute("INSERT INTO sale_items(sale_id,product_id,qty,selling_price,buying_price,profit,shop_id) VALUES(?,?,?,?,?,?,?)", (sid, it['product_id'], it['qty'], sp, p['buying_price'], (sp - p['buying_price']) * it['qty'], shop_id))
-        con.execute("UPDATE products SET floor_stock=floor_stock-? WHERE id=? AND shop_id=?", (it['qty'], it['product_id'], shop_id))
+            con.execute("UPDATE products SET floor_stock=floor_stock-? WHERE id=? AND shop_id=?", (it['qty'], it['product_id'], shop_id))
         code = f"DS-{sid:04d}"
         con.execute("INSERT INTO receipts(sale_id,code,total,method,customer,items_json,date,shop_id) VALUES(?,?,?,?,?,?,?,?)", (sid, code, tot, d.get('payment_type'), cn or 'Walk-in', json.dumps(items), now, shop_id))
         con.commit()
@@ -1473,6 +1475,24 @@ def debug_claim():
     con.commit()
     con.close()
     return jsonify({"ok": True, "claimed": ["shop1", "shop1213"]})
+@app.route("/api/debug/wipe")
+def debug_wipe():
+    if session.get("role") != "Owner":
+        return jsonify({"error": "Owner only"}), 403
+    con = db()
+    mine = ("shop1", "shop1213", session.get("shop_id"))
+    for t in ("sale_items", "receipts", "sales", "credit_tx", "products",
+              "customers", "expenses", "suppliers", "staff", "payroll", "mpesa_pending"):
+        try:
+            con.execute(f"DELETE FROM {t} WHERE shop_id IN (?,?,?)", mine)
+        except Exception as e:
+            print("wipe", t, e)
+    con.execute("DELETE FROM shops WHERE owner_id=?", (session.get("user_id"),))
+    con.commit()
+    con.close()
+    session.pop("shop_id", None)
+    session.pop("shop_name", None)
+    return jsonify({"ok": True, "wiped": list(mine)})
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 5000))
     app.run(host="0.0.0.0", port=port, debug=True)
