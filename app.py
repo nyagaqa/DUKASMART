@@ -982,7 +982,7 @@ def api_export():
     con.close()
     return Response(out.getvalue(), mimetype='text/csv', headers={'Content-Disposition': f'attachment;filename={t}.csv'})
 
-f@app.route("/api/products", methods=["POST"])
+@app.route("/api/products", methods=["POST"])
 def api_add_product():
     d = request.json or {}
     con = db()
