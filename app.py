@@ -1,5 +1,14 @@
 import json, csv, io, os, re
-from datetime import datetime, date, timedelta
+from datetime import datetime as _datetime, date as _date, timedelta, timezone
+class datetime(_datetime):
+    @classmethod
+    def now(cls, tz=None):
+        return super().now(tz or timezone(timedelta(hours=3))).replace(tzinfo=None)
+
+class date(_date):
+    @classmethod
+    def today(cls):
+        return datetime.now().date()
 from flask import Flask, jsonify, send_file, request, render_template_string, Response, session
 from werkzeug.security import generate_password_hash, check_password_hash
 try:
