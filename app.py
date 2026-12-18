@@ -826,8 +826,8 @@ def api_switch_shop():
     sid = ((request.get_json(silent=True) or {}).get("shop_id") or "").strip()
     if not sid or sid == "all":
         return jsonify({"error": "shop_id required"}), 400
-     session["shop_id"] = sid
-     return jsonify({"ok": True, "shop_id": sid})
+    session["shop_id"] = sid
+    return jsonify({"ok": True, "shop_id": sid})
 
 @app.route("/api/me")
 def api_me():
