@@ -1480,7 +1480,7 @@ def debug_wipe():
     if session.get("role") != "Owner":
         return jsonify({"error": "Owner only"}), 403
     con = db()
-    mine = ("shop1", "shop1213", session.get("shop_id"))
+    mine = ("shop1", "shop1213", "shop_0792408353")
     for t in ("sale_items", "receipts", "sales", "credit_tx", "products",
               "customers", "expenses", "suppliers", "staff", "payroll", "mpesa_pending"):
         try:
