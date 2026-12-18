@@ -344,8 +344,8 @@ var SHOPS=[];var CURRENT_SHOP='all';
 function getShops(){try{var s=JSON.parse(localStorage.getItem('dukasmart_shops')||'null');if(s&&s.length)return s;}catch(e){}return [{id:'shop1',name:'My Duka',type:'duka'}];}
 function saveShops(){try{localStorage.setItem('dukasmart_shops',JSON.stringify(SHOPS))}catch(e){}}
 function renderShopSwitcher(){SHOPS=getShops();var sel=document.getElementById('shopSwitcher');if(!sel)return;if(SHOPS.length<=1){sel.style.display='none';}else{sel.style.display='';} sel.innerHTML='';for(var i=0;i<SHOPS.length;i++){sel.innerHTML+='<option value="'+SHOPS[i].id+'">'+SHOPS[i].name+'</option>';}sel.value=CURRENT_SHOP;var pill=document.getElementById('currentShopPill');if(pill){pill.innerText=CURRENT_SHOP==='all'?'Viewing: All Shops':('Viewing: '+(SHOPS.find(function(x){return x.id===CURRENT_SHOP})||{}).name||'');}var box=document.getElementById('shopListBox');if(box){var h='';for(var j=0;j<SHOPS.length;j++){h+='<div style="display:flex;justify-content:space-between;padding:10px;border:1px solid #2A2F3A;border-radius:8px;margin-bottom:8px"><div><b>'+SHOPS[j].name+'</b><br><small>'+SHOPS[j].type+'</small></div><div><button class="btn bblue" onclick="switchShop(\''+SHOPS[j].id+'\')">View</button></div></div>';}box.innerHTML=h;}}
-function switchShop(id){CURRENT_SHOP=id;try{localStorage.setItem('dukasmart_current_shop',id)}catch(e){}renderShopSwitcher();renderProducts();renderStock();renderHome();renderCredit();updateReceiptCashier();toast('Switched shop');}
-function openShopPop(){ document.getElementById('shopNameInput').value=''; document.getElementById('shopPop').style.display='flex'; } function closeShopPop(){ document.getElementById('shopPop').style.display='none'; } function saveShopPop(){ var n=document.getElementById('shopNameInput').value.trim(); if(!n){ toast('Enter shop name'); return; } var id='shop'+(Date.now()%100000); SHOPS=getShops(); SHOPS.push({id:id,name:n,type:'SHOP'}); saveShops(); CURRENT_SHOP=id; try{localStorage.setItem('dukasMart_current_shop',id)}catch(e){} renderShopSwitcher(); renderProducts(); renderStock(); renderHome(); renderCredit(); closeShopPop(); toast('Shop added: '+n); }
+async function switchShop(id){CURRENT_SHOP=id;try{localStorage.setItem('dukasmart_current_shop',id)}catch(e){}if(id!=='all'){try{await fetch('/api/switch-shop',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({shop_id:id})});await load();}catch(e){}}renderShopSwitcher();renderProducts();renderStock();renderHome();renderCredit();updateReceiptCashier();toast('Switched shop');}
+function openShopPop(){document.getElementById('shopNameInput').value='';document.getElementById('shopPop').style.display='flex';}function closeShopPop(){document.getElementById('shopPop').style.display='none';}async function saveShopPop(){var n=document.getElementById('shopNameInput').value.trim();if(!n){toast('Enter shop name');return;}var id='shop'+Date.now();SHOPS=getShops();SHOPS.push({id:id,name:n,type:'SHOP'});saveShops();closeShopPop();await switchShop(id);toast('Shop added: '+n);}
 function isLoose(p){var s=(p.name+' '+(p.description||'')+' '+(p.unit||'')).toLowerCase();if(s.indexOf('loose')>=0)return true;if(['l','kg','m'].indexOf((p.unit||'').toLowerCase())>=0)return true;return false;}
 function isGas(p){var s=(p.name+' '+(p.description||'')+' '+(p.category||'')).toLowerCase();return s.indexOf('gas')>=0||(p.category||'')==='Gas';}
 function looseUnit(p){var u=(p.unit||'').toLowerCase();if(u==='m')return 'METRES';if(u==='l')return 'LITRES';if(u==='kg')return 'KGS';return 'LITRES / KG / METRES';}
@@ -366,7 +366,7 @@ function applyShop(){try{var i=T[SHOP]||T.duka;document.getElementById('shopType
 function go(p){var tb=document.getElementById('topBar');if(tb)tb.style.display=(p=='login'?'none':'flex');if((p==='suppliers'||p==='staff'||p==='settings')&&CURRENT_ROLE!=='Owner'){toast('Only Owner can open this');return;}var n=document.getElementById('bottomNav');if(n)n.style.display=(p=='login'?'none':'flex');var b=document.querySelectorAll('.bottomnav button');for(var i=0;i<b.length;i++)b[i].classList.toggle('active',b[i].getAttribute('data-page')===p);var pages=['home','sell','stock','credit','reports','predict','suppliers','staff','settings','closing'];for(var j=0;j<pages.length;j++){var e=document.getElementById('page-'+pages[j]);if(e)e.classList.toggle('hidden',pages[j]!==p)}if(p==='home')renderHome();if(p==='sell'){renderProducts();renderCart();fillCredit();updateReceiptCashier()}if(p==='stock')renderStock();if(p==='credit')renderCredit();if(p==='reports')renderReports();if(p==='predict')renderPredict();if(p==='suppliers')renderSuppliers();if(p==='staff')renderStaff();if(p==='closing')loadClosing();if(p==='settings')renderShopSwitcher();window.scrollTo(0,0)}
 function focusV(){setTimeout(function(){var e=document.getElementById('voiceBox');if(e)e.focus()},80)}
 function clearVoice(){document.getElementById('voiceBox').value='';focusV()}
-async function load(){try{DB=await (await fetch('/api/data')).json()}catch(e){DB={products:[],customers:[],suppliers:[],staff:[],sales:[],expenses:[],payroll:[],today:{sales:0,profit:0,expenses:0,cost:0,count:0,low_names:''},week:{labels:['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],sales:[0,0,0,0,0,0,0],profit:[0,0,0,0,0,0,0]}}}try{CURRENT_SHOP=LS('dukasmart_current_shop','all');CURRENT_ROLE=LS('dukasmart_role','Owner');SHOP=LS('dukasmart_shop','duka');document.getElementById('loginShopType').value=SHOP;document.getElementById('setShopType').value=SHOP;document.getElementById('setShopName').value=getShop();document.getElementById('setOwnerName').value=LS('dukasmart_owner','');document.getElementById('setDiscountPct').value=LS('dukasmart_discount_pct','0');document.getElementById('setCupPrice').value=cupP();document.getElementById('setJugPrice').value=jugP();var tp=document.getElementById('setTotPrice');if(tp)tp.value=totP();document.getElementById('setAutoPrint').checked=LS('dukasmart_auto_print','0')==='1';document.getElementById('autoPrintChk').checked=LS('dukasmart_auto_print','0')==='1';updateG();renderShopSwitcher();document.getElementById('dateLine').innerText=new Date().toLocaleDateString('en-KE',{weekday:'short',day:'numeric',month:'short',year:'numeric'})}catch(e){}}
+async function load(){try{CURRENT_SHOP=LS('dukasmart_current_shop','all');if(CURRENT_SHOP&&CURRENT_SHOP!=='all'){await fetch('/api/switch-shop',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({shop_id:CURRENT_SHOP})});}DB=await (await fetch('/api/data')).json()}catch(e){DB={products:[],customers:[],suppliers:[],staff:[],sales:[],expenses:[],payroll:[],today:{sales:0,profit:0,expenses:0,cost:0,count:0,low_names:''},week:{labels:['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],sales:[0,0,0,0,0,0,0],profit:[0,0,0,0,0,0,0]}}}try{CURRENT_SHOP=LS('dukasmart_current_shop','all');CURRENT_ROLE=LS('dukasmart_role','Owner');SHOP=LS('dukasmart_shop','duka');document.getElementById('loginShopType').value=SHOP;document.getElementById('setShopType').value=SHOP;document.getElementById('setShopName').value=getShop();document.getElementById('setOwnerName').value=LS('dukasmart_owner','');document.getElementById('setDiscountPct').value=LS('dukasmart_discount_pct','0');document.getElementById('setCupPrice').value=cupP();document.getElementById('setJugPrice').value=jugP();var tp=document.getElementById('setTotPrice');if(tp)tp.value=totP();document.getElementById('setAutoPrint').checked=LS('dukasmart_auto_print','0')==='1';document.getElementById('autoPrintChk').checked=LS('dukasmart_auto_print','0')==='1';updateG();renderShopSwitcher();document.getElementById('dateLine').innerText=new Date().toLocaleDateString('en-KE',{weekday:'short',day:'numeric',month:'short',year:'numeric'})}catch(e){}}
 async function refresh(){try{DB=await (await fetch('/api/data')).json()}catch(e){}renderHome();renderProducts();renderStock();renderCredit();renderReports();renderPredict();renderSuppliers();renderStaff()}
 function updateG(){try{var h=new Date().getHours()<12?'Good Morning':new Date().getHours()<17?'Good Afternoon':'Good Evening';var o=LS('dukasmart_owner','');document.getElementById('greet').innerText=h+(o?', '+o:'');document.getElementById('homeGreeting').innerText=h+' - '+getShop();document.getElementById('topShopName').innerHTML="<span style='color:#22c55e'>Duka</span><span style='color:#ef4444'>Smart</span>";document.getElementById('receiptShopName').innerText=getShop()}catch(e){}}
 function updateReceiptCashier(){var c=localStorage.getItem('dukaSmart_name')||(document.getElementById('cashierName')?document.getElementById('cashierName').value:'Owner');var a=document.getElementById('receiptCashier');if(a)a.innerText=c;var b=document.getElementById('receiptCashier2');if(b)b.innerText=c;var shopP=document.getElementById('receiptShopPill');if(shopP)shopP.innerText=CURRENT_SHOP==='all'?'All Shops':(SHOPS.find(function(x){return x.id===CURRENT_SHOP})||{}).name||'';}
@@ -819,6 +819,15 @@ def api_login():
 def api_logout():
     session.clear()
     return jsonify({"ok":True})
+@app.route("/api/switch-shop", methods=["POST"])
+def api_switch_shop():
+    if not session.get("user_id"):
+        return jsonify({"error": "login required"}), 401
+    sid = ((request.get_json(silent=True) or {}).get("shop_id") or "").strip()
+    if not sid or sid == "all":
+        return jsonify({"error": "shop_id required"}), 400
+     session["shop_id"] = sid
+     return jsonify({"ok": True, "shop_id": sid})
 
 @app.route("/api/me")
 def api_me():
@@ -856,31 +865,31 @@ def api_data():
     if "user_id" not in session: return jsonify({"error":"Login first"}), 401
     sid = session.get("shop_id") or "shop1"
     t = date.today().isoformat()
-    s = one("SELECT COALESCE(SUM(total_amount),0) s, COALESCE(SUM(total_profit),0) p, COUNT(*) c FROM sales WHERE date(sale_date)=? AND (shop_id=? OR shop_id='shop1' OR shop_id IS NULL)", (t, sid))
-    e = one("SELECT COALESCE(SUM(amount),0) e FROM expenses WHERE date(date)=? AND (shop_id=? OR shop_id='shop1' OR shop_id IS NULL)", (t, sid))
-    low = rows("SELECT * FROM products WHERE floor_stock<=reorder_level AND (shop_id=? OR shop_id='shop1' OR shop_id IS NULL)", (sid,))
+    s = one("SELECT COALESCE(SUM(total_amount),0) s, COALESCE(SUM(total_profit),0) p, COUNT(*) c FROM sales WHERE date(sale_date)=? AND (shop_id=?)", (t, sid))
+    e = one("SELECT COALESCE(SUM(amount),0) e FROM expenses WHERE date(date)=? AND (shop_id=?)", (t, sid))
+    low = rows("SELECT * FROM products WHERE floor_stock<=reorder_level AND (shop_id=?)", (sid,))
     labels = []
     sa = []
     pa = []
     for i in range(6, -1, -1):
         d = (date.today() - timedelta(days=i)).isoformat()
-        r = one("SELECT COALESCE(SUM(total_amount),0) s, COALESCE(SUM(total_profit),0) p FROM sales WHERE date(sale_date)=? AND (shop_id=? OR shop_id='shop1' OR shop_id IS NULL)", (d, sid))
+        r = one("SELECT COALESCE(SUM(total_amount),0) s, COALESCE(SUM(total_profit),0) p FROM sales WHERE date(sale_date)=? AND (shop_id=?)", (d, sid))
         labels.append(datetime.strptime(d, "%Y-%m-%d").strftime("%a"))
         sa.append(r['s'])
         pa.append(r['p'])
     today = {"sales": s['s'], "profit": s['p'] - e['e'], "expenses": e['e'], "cost": s['s'] - s['p'], "count": s['c'], "low_names": ", ".join([x['name'] for x in low[:3]])}
     try:
-        sl = rows("SELECT s.*, c.name as customer_name, GROUP_CONCAT(si.qty||'x '||p.name,', ') items FROM sales s LEFT JOIN customers c ON c.id=s.customer_id LEFT JOIN sale_items si ON si.sale_id=s.id LEFT JOIN products p ON p.id=si.product_id WHERE (s.shop_id=? OR s.shop_id='shop1' OR s.shop_id IS NULL) GROUP BY s.id ORDER BY s.id DESC LIMIT 30", (sid,))
+        sl = rows("SELECT s.*, c.name as customer_name, GROUP_CONCAT(si.qty||'x '||p.name,', ') items FROM sales s LEFT JOIN customers c ON c.id=s.customer_id LEFT JOIN sale_items si ON si.sale_id=s.id LEFT JOIN products p ON p.id=si.product_id WHERE (s.shop_id=?) GROUP BY s.id ORDER BY s.id DESC LIMIT 30", (sid,))
     except:
-        sl = rows("SELECT * FROM sales WHERE shop_id=? OR shop_id='shop1' OR shop_id IS NULL ORDER BY id DESC LIMIT 30", (sid,))
+        sl = rows("SELECT * FROM sales WHERE shop_id=? ORDER BY id DESC LIMIT 30", (sid,))
         for _s in sl:
             _s['customer_name'] = 'Walk-in'
             _s['items'] = '-'
-    _prods = rows("SELECT * FROM products WHERE shop_id=? OR shop_id='shop1' OR shop_id IS NULL", (sid,))
-    _sold = {r['product_id']: r['sold'] for r in rows("SELECT si.product_id, COALESCE(SUM(si.qty),0) sold FROM sale_items si JOIN sales s ON s.id=si.sale_id WHERE s.shop_id=? OR s.shop_id='shop1' OR s.shop_id IS NULL GROUP BY si.product_id", (sid,))}
+    _prods = rows("SELECT * FROM products WHERE shop_id=?", (sid,))
+    _sold = {r['product_id']: r['sold'] for r in rows("SELECT si.product_id, COALESCE(SUM(si.qty),0) sold FROM sale_items si JOIN sales s ON s.id=si.sale_id WHERE s.shop_id=? GROUP BY si.product_id", (sid,))}
     for _p in _prods:
         _p['sold_total'] = _sold.get(_p['id'], 0)
-    return jsonify({"products": _prods, "customers": rows("SELECT * FROM customers WHERE shop_id=? OR shop_id='shop1' OR shop_id IS NULL ORDER BY total_owed DESC", (sid,)), "suppliers": rows("SELECT * FROM suppliers WHERE shop_id=? OR shop_id='shop1' OR shop_id IS NULL ORDER BY name", (sid,)), "staff": rows("SELECT * FROM staff WHERE shop_id=? OR shop_id='shop1' OR shop_id IS NULL", (sid,)), "sales": sl, "expenses": rows("SELECT * FROM expenses WHERE shop_id=? OR shop_id='shop1' OR shop_id IS NULL ORDER BY id DESC LIMIT 30", (sid,)), "payroll": rows("SELECT * FROM payroll WHERE shop_id=? OR shop_id='shop1' OR shop_id IS NULL ORDER BY id DESC LIMIT 30", (sid,)), "today": today, "week": {"labels": labels, "sales": sa, "profit": pa}})
+    return jsonify({"products": _prods, "customers": rows("SELECT * FROM customers WHERE shop_id=? ORDER BY total_owed DESC", (sid,)), "suppliers": rows("SELECT * FROM suppliers WHERE shop_id=? ORDER BY name", (sid,)), "staff": rows("SELECT * FROM staff WHERE shop_id=?", (sid,)), "sales": sl, "expenses": rows("SELECT * FROM expenses WHERE shop_id=? ORDER BY id DESC LIMIT 30", (sid,)), "payroll": rows("SELECT * FROM payroll WHERE shop_id=? ORDER BY id DESC LIMIT 30", (sid,)), "today": today, "week": {"labels": labels, "sales": sa, "profit": pa}})
 
 @app.route("/api/closing")
 def api_closing():
