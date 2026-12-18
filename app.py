@@ -147,11 +147,11 @@ def init():
         except Exception as e: con.rollback(); print("init table skip:", e)
     con.commit()
     for _t in ["expenses","payroll","suppliers","staff","products","sales","sale_items","customers","credit_tx","receipts","mpesa_pending","debts","purchases","categories"]:
-        try: run(f"ALTER TABLE {_t} ADD COLUMN IF NOT EXISTS shop_id TEXT") if USE_PG else run(f"ALTER TABLE {_t} ADD COLUMN shop_id TEXT")
+        try: run(f"ALTER TABLE {_t} ADD COLUMN IF NOT EXISTS shop_id TEXT") if USE_PG else run(f"ALTER TABLE {_t} ADD COLUMN shop_id TEXT"); con.commit()
         except Exception as e: con.rollback(); print("shop col skip",_t,e)
     con.commit()
     for _t in ["expenses","payroll","suppliers","staff","products","sales","sale_items","customers","credit_tx","receipts","mpesa_pending","debts","purchases","categories"]:
-        try: run(f"UPDATE {_t} SET shop_id='shop1' WHERE shop_id IS NULL")
+        try: run(f"UPDATE {_t} SET shop_id='shop1' WHERE shop_id IS NULL"); con.commit()
         except Exception as e: con.rollback(); print("backfill skip",_t,e)
     con.commit()
     try:
