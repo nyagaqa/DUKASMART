@@ -75,6 +75,8 @@ class _PGConn:
         return cur
     def commit(self):
         return self._c.commit()
+    def rollback(self):
+        return self._c.rollback()
     def close(self):
         return self._c.close()
 
