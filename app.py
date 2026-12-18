@@ -142,22 +142,22 @@ def init():
     ]
     for t in tables:
         try: run(t)
-        except Exception as e: print("init table skip:", e)
+        except Exception as e: con.rollback(); print("init table skip:", e)
     con.commit()
     for _t in ["expenses","payroll","suppliers","staff","products","sales","sale_items","customers","credit_tx","receipts","mpesa_pending","debts","purchases","categories"]:
         try: run(f"ALTER TABLE {_t} ADD COLUMN IF NOT EXISTS shop_id TEXT") if USE_PG else run(f"ALTER TABLE {_t} ADD COLUMN shop_id TEXT")
-        except Exception as e: print("shop_id skip", _t, e)
+        except Exception as e: con.rollback(); print("shop col skip",_t,e)
     con.commit()
     for _t in ["expenses","payroll","suppliers","staff","products","sales","sale_items","customers","credit_tx","receipts","mpesa_pending","debts","purchases","categories"]:
         try: run(f"UPDATE {_t} SET shop_id='shop1' WHERE shop_id IS NULL")
-        except Exception as e: print("backfill skip", _t, e)
+        except Exception as e: con.rollback(); print("backfill skip",_t,e)
     con.commit()
     try:
         if cnt("suppliers")==0:
             run("INSERT INTO suppliers VALUES(1,'Kamau Wholesalers','0720000111','Nairobi')")
         if cnt("staff")==0:
             run("INSERT INTO staff VALUES(1,'Owner','Owner','9999',0,1,'')")
-    except: pass
+    except: con.rollback()
     con.commit(); con.close()
 
 init()
