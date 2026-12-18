@@ -987,8 +987,9 @@ def api_add_product():
 @app.route("/api/products/edit", methods=["POST"])
 def api_edit_product():
     d = request.json or {}
+    shop_id = d.get('shop_id') or 'shop1'
     con = db()
-    con.execute("UPDATE products SET buying_price=?, selling_price=?, floor_stock=?, backroom_stock=?, reorder_level=? WHERE id=?", (float(d.get('buying_price') or 0), float(d.get('selling_price') or 0), float(d.get('floor_stock') or 0), float(d.get('backroom_stock') or 0), float(d.get('reorder_level') or 10), d.get('id')))
+    con.execute("UPDATE products SET buying_price=?, selling_price=?, floor_stock=?, backroom_stock=?, reorder_level=? WHERE id=? AND (?='all' OR shop_id=?)", (float(d.get('buying_price') or 0), float(d.get('selling_price') or 0), float(d.get('floor_stock') or 0), float(d.get('backroom_stock') or 0), float(d.get('reorder_level') or 10), d.get('id'), shop_id, shop_id))
     con.commit()
     con.close()
     return jsonify({"ok": True})
@@ -996,8 +997,9 @@ def api_edit_product():
 @app.route("/api/products/photo", methods=["POST"])
 def api_photo():
     d = request.json or {}
+    shop_id = d.get('shop_id') or 'shop1'
     con = db()
-    con.execute("UPDATE products SET image_url=? WHERE id=?", (d.get('image_url'), d.get('id')))
+    con.execute("UPDATE products SET image_url=? WHERE id=? AND (?='all' OR shop_id=?)", (d.get('image_url'), d.get('id'), shop_id, shop_id))
     con.commit()
     con.close()
     return jsonify({"ok": True})
@@ -1005,8 +1007,9 @@ def api_photo():
 @app.route("/api/products/delete", methods=["POST"])
 def api_del_prod():
     d = request.json or {}
+    shop_id = d.get('shop_id') or 'shop1'
     con = db()
-    con.execute("DELETE FROM products WHERE id=?", (d.get('id'),))
+    con.execute("DELETE FROM products WHERE id=? AND (?='all' OR shop_id=?)", (d.get('id'), shop_id, shop_id))
     con.commit()
     con.close()
     return jsonify({"ok": True})
@@ -1014,8 +1017,9 @@ def api_del_prod():
 @app.route("/api/products/backroom", methods=["POST"])
 def api_backroom():
     d = request.json or {}
+    shop_id = d.get('shop_id') or 'shop1'
     con = db()
-    con.execute("UPDATE products SET backroom_stock=backroom_stock+? WHERE id=?", (float(d.get('qty') or 0), d.get('id')))
+    con.execute("UPDATE products SET backroom_stock=backroom_stock+? WHERE id=? AND (?='all' OR shop_id=?)", (float(d.get('qty') or 0), d.get('id'), shop_id, shop_id))
     con.commit()
     con.close()
     return jsonify({"ok": True})
@@ -1023,8 +1027,9 @@ def api_backroom():
 @app.route("/api/products/move", methods=["POST"])
 def api_move():
     d = request.json or {}
+    shop_id = d.get('shop_id') or 'shop1'
     con = db()
-    p = con.execute("SELECT * FROM products WHERE id=?", (d.get('id'),)).fetchone()
+    p = con.execute("SELECT * FROM products WHERE id=? AND (?='all' OR shop_id=?)", (d.get('id'), shop_id, shop_id)).fetchone()
     q = float(d.get('qty') or 0)
     if not p or q > (p['backroom_stock'] or 0):
         con.close()
@@ -1037,9 +1042,11 @@ def api_move():
 @app.route("/api/customers", methods=["POST"])
 def api_add_cust():
     d = request.json or {}
+    shop_id = d.get('shop_id') or 'shop1'
+    if shop_id == 'all': shop_id = 'shop1'
     con = db()
     now = datetime.now().isoformat()
-    con.execute("INSERT INTO customers(name,phone,credit_limit,total_owed,due_date,created_at,last_method,shop_id) VALUES(?,?,?,?,?,?,?,?)", (d.get('name'), d.get('phone', ''), float(d.get('limit') or 5000), float(d.get('amount') or 0), d.get('due_date'), now, 'Credit', 'shop1'))
+    con.execute("INSERT INTO customers(name,phone,credit_limit,total_owed,due_date,created_at,last_method,shop_id) VALUES(?,?,?,?,?,?,?,?)", (d.get('name'), d.get('phone', ''), float(d.get('limit') or 5000), float(d.get('amount') or 0), d.get('due_date'), now, 'Credit', shop_id))
     con.commit()
     con.close()
     return jsonify({"ok": True})
@@ -1047,8 +1054,9 @@ def api_add_cust():
 @app.route("/api/customers/delete", methods=["POST"])
 def api_del_cust():
     d = request.json or {}
+    shop_id = d.get('shop_id') or 'shop1'
     con = db()
-    con.execute("DELETE FROM customers WHERE id=?", (d.get('id'),))
+    con.execute("DELETE FROM customers WHERE id=? AND (?='all' OR shop_id=?)", (d.get('id'), shop_id, shop_id))
     con.commit()
     con.close()
     return jsonify({"ok": True})
@@ -1056,8 +1064,9 @@ def api_del_cust():
 @app.route("/api/credit/pay", methods=["POST"])
 def api_pay_credit():
     d = request.json or {}
+    shop_id = d.get('shop_id') or 'shop1'
     con = db()
-    c = con.execute("SELECT * FROM customers WHERE id=?", (d.get('customer_id'),)).fetchone()
+    c = con.execute("SELECT * FROM customers WHERE id=? AND (?='all' OR shop_id=?)", (d.get('customer_id'), shop_id, shop_id)).fetchone()
     if not c:
         con.close()
         return jsonify({"ok": False}), 400
@@ -1080,7 +1089,7 @@ def api_pay_credit():
         realized_total = total_deferred * (total_paid / total_credit)
         realized_now = max(0, min(realized_total - already, total_deferred - already))
         if realized_now > 0:
-            con.execute("INSERT INTO sales(customer_id,total_amount,total_cost,total_profit,payment_type,sale_date,discount,cashier,shop_id) VALUES(?,?,?,?,?,?,?,?,?)", (d.get('customer_id'), amt, 0, realized_now, d.get('method', 'Cash'), datetime.now().isoformat(), 0, 'Owner', 'shop1'))
+            con.execute("INSERT INTO sales(customer_id,total_amount,total_cost,total_profit,payment_type,sale_date,discount,cashier,shop_id) VALUES(?,?,?,?,?,?,?,?,?)", (d.get('customer_id'), amt, 0, realized_now, d.get('method', 'Cash'), datetime.now().isoformat(), 0, 'Owner', c['shop_id']))
     con.commit()
     con.close()
     return jsonify({"ok": True})
@@ -1088,8 +1097,10 @@ def api_pay_credit():
 @app.route("/api/expenses", methods=["POST"])
 def api_exp():
     d = request.json or {}
+    shop_id = d.get('shop_id') or 'shop1'
+    if shop_id == 'all': shop_id = 'shop1'
     con = db()
-    con.execute("INSERT INTO expenses(title,amount,category,date) VALUES(?,?,?,?)", (d.get('title'), float(d.get('amount') or 0), d.get('category', 'General'), date.today().isoformat()))
+    con.execute("INSERT INTO expenses(title,amount,category,date,shop_id) VALUES(?,?,?,?,?)", (d.get('title'), float(d.get('amount') or 0), d.get('category', 'General'), date.today().isoformat(), shop_id))
     con.commit()
     con.close()
     return jsonify({"ok": True})
@@ -1097,8 +1108,9 @@ def api_exp():
 @app.route("/api/expenses/delete", methods=["POST"])
 def api_del_exp():
     d = request.json or {}
+    shop_id = d.get('shop_id') or 'shop1'
     con = db()
-    con.execute("DELETE FROM expenses WHERE id=?", (d.get('id'),))
+    con.execute("DELETE FROM expenses WHERE id=? AND (?='all' OR shop_id=?)", (d.get('id'), shop_id, shop_id))
     con.commit()
     con.close()
     return jsonify({"ok": True})
@@ -1106,8 +1118,10 @@ def api_del_exp():
 @app.route("/api/suppliers", methods=["POST"])
 def api_sup():
     d = request.json or {}
+    shop_id = d.get('shop_id') or 'shop1'
+    if shop_id == 'all': shop_id = 'shop1'
     con = db()
-    con.execute("INSERT INTO suppliers(name,phone,location) VALUES(?,?,?)", (d.get('name'), d.get('phone', ''), d.get('location', '')))
+    con.execute("INSERT INTO suppliers(name,phone,location,shop_id) VALUES(?,?,?,?)", (d.get('name'), d.get('phone', ''), d.get('location', ''), shop_id))
     con.commit()
     con.close()
     return jsonify({"ok": True})
@@ -1115,8 +1129,9 @@ def api_sup():
 @app.route("/api/suppliers/delete", methods=["POST"])
 def api_del_sup():
     d = request.json or {}
+    shop_id = d.get('shop_id') or 'shop1'
     con = db()
-    con.execute("DELETE FROM suppliers WHERE id=?", (d.get('id'),))
+    con.execute("DELETE FROM suppliers WHERE id=? AND (?='all' OR shop_id=?)", (d.get('id'), shop_id, shop_id))
     con.commit()
     con.close()
     return jsonify({"ok": True})
@@ -1124,8 +1139,10 @@ def api_del_sup():
 @app.route("/api/staff", methods=["POST"])
 def api_staff():
     d = request.json or {}
+    shop_id = d.get('shop_id') or 'shop1'
+    if shop_id == 'all': shop_id = 'shop1'
     con = db()
-    con.execute("INSERT INTO staff(name,role,pin,salary,online,last_paid) VALUES(?,?,?,?,1,'')", (d.get('name'), d.get('role', 'Cashier'), d.get('pin', ''), float(d.get('salary') or 0)))
+    con.execute("INSERT INTO staff(name,role,pin,salary,online,last_paid,shop_id) VALUES(?,?,?,?,1,'',?)", (d.get('name'), d.get('role', 'Cashier'), d.get('pin', ''), float(d.get('salary') or 0), shop_id))
     con.commit()
     con.close()
     return jsonify({"ok": True})
@@ -1133,8 +1150,9 @@ def api_staff():
 @app.route("/api/staff/delete", methods=["POST"])
 def api_del_staff():
     d = request.json or {}
+    shop_id = d.get('shop_id') or 'shop1'
     con = db()
-    con.execute("DELETE FROM staff WHERE id=?", (d.get('id'),))
+    con.execute("DELETE FROM staff WHERE id=? AND (?='all' OR shop_id=?)", (d.get('id'), shop_id, shop_id))
     con.commit()
     con.close()
     return jsonify({"ok": True})
@@ -1142,15 +1160,16 @@ def api_del_staff():
 @app.route("/api/staff/pay", methods=["POST"])
 def api_pay_staff():
     d = request.json or {}
+    shop_id = d.get('shop_id') or 'shop1'
     con = db()
-    s = con.execute("SELECT * FROM staff WHERE id=?", (d.get('staff_id'),)).fetchone()
+    s = con.execute("SELECT * FROM staff WHERE id=? AND (?='all' OR shop_id=?)", (d.get('staff_id'), shop_id, shop_id)).fetchone()
     if not s:
         con.close()
         return jsonify({"ok": False}), 400
     amt = float(d.get('amount') or 0)
-    con.execute("INSERT INTO payroll(staff_id,staff_name,amount,method,date) VALUES(?,?,?,?,?)", (d.get('staff_id'), s['name'], amt, d.get('method', 'Cash'), date.today().isoformat()))
+    con.execute("INSERT INTO payroll(staff_id,staff_name,amount,method,date,shop_id) VALUES(?,?,?,?,?,?)", (d.get('staff_id'), s['name'], amt, d.get('method', 'Cash'), date.today().isoformat(), s['shop_id']))
     con.execute("UPDATE staff SET last_paid=? WHERE id=?", (date.today().isoformat(), d.get('staff_id')))
-    con.execute("INSERT INTO expenses(title,amount,category,date) VALUES(?,?,?,?)", (f"Salary - {s['name']}", amt, 'Salary', date.today().isoformat()))
+    con.execute("INSERT INTO expenses(title,amount,category,date,shop_id) VALUES(?,?,?,?,?)", (f"Salary - {s['name']}", amt, 'Salary', date.today().isoformat(), s['shop_id']))
     con.commit()
     con.close()
     return jsonify({"ok": True})
@@ -1177,11 +1196,12 @@ def api_stk():
 @app.route("/api/sell", methods=["POST"])
 def sell():
     d = request.json or {}
+    shop_id = d.get('shop_id') or 'shop1'
     con = db()
     try:
         items = d.get('items', [])
         for it in items:
-            p = con.execute("SELECT * FROM products WHERE id=?", (it['product_id'],)).fetchone()
+            p = con.execute("SELECT * FROM products WHERE id=? AND (?='all' OR shop_id=?)", (it['product_id'], shop_id, shop_id)).fetchone()
             if not p:
                 return jsonify({"ok": False, "error": "Product not found"}), 400
             if it['qty'] > (p['floor_stock'] or 0):
@@ -1195,7 +1215,7 @@ def sell():
         sub = 0
         cost = 0
         for it in items:
-            p = con.execute("SELECT * FROM products WHERE id=?", (it['product_id'],)).fetchone()
+            p = con.execute("SELECT * FROM products WHERE id=? AND (?='all' OR shop_id=?)", (it['product_id'], shop_id, shop_id)).fetchone()
             if it.get('custom_price'):
                 sub += it['custom_price'] * it['qty']
                 cost += (p['buying_price'] or 0) * it['qty']
@@ -1220,9 +1240,9 @@ def sell():
                 return jsonify({"ok": False, "error": "Type Customer Name"}), 400
             ex = None
             if cp:
-                ex = con.execute("SELECT * FROM customers WHERE phone=?", (cp,)).fetchone()
+                ex = con.execute("SELECT * FROM customers WHERE phone=? AND shop_id=?", (cp, shop_id)).fetchone()
             if not ex and cn:
-                ex = con.execute("SELECT * FROM customers WHERE LOWER(name)=LOWER(?)", (cn,)).fetchone()
+                ex = con.execute("SELECT * FROM customers WHERE LOWER(name)=LOWER(?) AND shop_id=?", (cn, shop_id)).fetchone()
             if ex:
                 cid = ex['id']
                 if (ex['total_owed'] or 0) + tot > (ex['credit_limit'] or 999999):
@@ -1236,19 +1256,19 @@ def sell():
                 else:
                     cid = cur.lastrowid
             bal = (ex['total_owed'] if ex else 0) + tot
-            con.execute("INSERT INTO credit_tx(customer_id,type,amount,balance_after,due_date,method,created_at) VALUES(?,?,?,?,?,?,?)", (cid, 'CREDIT', tot, bal, due, 'Credit', now))
+            con.execute("INSERT INTO credit_tx(customer_id,type,amount,balance_after,due_date,method,created_at,shop_id) VALUES(?,?,?,?,?,?,?,?)", (cid, 'CREDIT', tot, bal, due, 'Credit', now, shop_id))
         cur = con.execute("INSERT INTO sales(customer_id,total_amount,total_cost,total_profit,payment_type,sale_date,discount,cashier,shop_id) VALUES(?,?,?,?,?,?,?,?,?)", (cid, tot, cost, prof, d.get('payment_type', 'Cash'), now, disc, d.get('cashier', 'Owner'), shop_id))
         if USE_PG:
             sid = con.execute("SELECT MAX(id) as id FROM sales").fetchone()['id']
         else:
             sid = cur.lastrowid
         for it in items:
-            p = con.execute("SELECT * FROM products WHERE id=?", (it['product_id'],)).fetchone()
+            p = con.execute("SELECT * FROM products WHERE id=? AND shop_id=?", (it['product_id'], shop_id)).fetchone()
             sp = it.get('custom_price') or p['selling_price']
-            con.execute("INSERT INTO sale_items(sale_id,product_id,qty,selling_price,buying_price,profit) VALUES(?,?,?,?,?,?)", (sid, it['product_id'], it['qty'], sp, p['buying_price'], (sp - p['buying_price']) * it['qty']))
-            con.execute("UPDATE products SET floor_stock=floor_stock-? WHERE id=?", (it['qty'], it['product_id']))
+            con.execute("INSERT INTO sale_items(sale_id,product_id,qty,selling_price,buying_price,profit,shop_id) VALUES(?,?,?,?,?,?,?)", (sid, it['product_id'], it['qty'], sp, p['buying_price'], (sp - p['buying_price']) * it['qty'], shop_id))
+        con.execute("UPDATE products SET floor_stock=floor_stock-? WHERE id=? AND shop_id=?", (it['qty'], it['product_id'], shop_id))
         code = f"DS-{sid:04d}"
-        con.execute("INSERT INTO receipts(sale_id,code,total,method,customer,items_json,date) VALUES(?,?,?,?,?,?,?)", (sid, code, tot, d.get('payment_type'), cn or 'Walk-in', json.dumps(items), now))
+        con.execute("INSERT INTO receipts(sale_id,code,total,method,customer,items_json,date,shop_id) VALUES(?,?,?,?,?,?,?,?)", (sid, code, tot, d.get('payment_type'), cn or 'Walk-in', json.dumps(items), now, shop_id))
         con.commit()
         con.close()
         return jsonify({"ok": True, "total": tot, "receipt": code})
@@ -1320,7 +1340,7 @@ def mpesa_callback():
                 items = json.loads(row['items_json'] or '[]')
                 sub = 0; cost = 0
                 for it in items:
-                    p = con.execute("SELECT * FROM products WHERE id=?", (it['product_id'],)).fetchone()
+                    p = con.execute("SELECT * FROM products WHERE id=? AND (?='all' OR shop_id=?)", (it['product_id'], row['shop_id'], row['shop_id'])).fetchone()
                     if not p: continue
                     sp = it.get('custom_price') or p['selling_price']
                     sub += sp * it['qty']; cost += (p['buying_price'] or 0) * it['qty']
@@ -1333,12 +1353,12 @@ def mpesa_callback():
                 cur = con.execute("INSERT INTO sales(customer_id,total_amount,total_cost,total_profit,payment_type,sale_date,discount,cashier,shop_id) VALUES(?,?,?,?,?,?,?,?,?)", (None, tot, cost, prof, 'M-Pesa', now, disc, row['cashier'], shop_id))
                 sid = cur.lastrowid
                 for it in items:
-                    p = con.execute("SELECT * FROM products WHERE id=?", (it['product_id'],)).fetchone()
+                    p = con.execute("SELECT * FROM products WHERE id=? AND shop_id=?", (it['product_id'], shop_id)).fetchone()
                     if not p: continue
                     sp = it.get('custom_price') or p['selling_price']
-                    con.execute("INSERT INTO sale_items(sale_id,product_id,qty,selling_price,buying_price,profit) VALUES(?,?,?,?,?,?)", (sid, it['product_id'], it['qty'], sp, p['buying_price'], (sp - p['buying_price']) * it['qty']))
-                    con.execute("UPDATE products SET floor_stock=floor_stock-? WHERE id=?", (it['qty'], it['product_id']))
-                con.execute("INSERT INTO receipts(sale_id,code,total,method,customer,items_json,date) VALUES(?,?,?,?,?,?,?)", (sid, mpesa_code, tot, 'M-Pesa', 'Walk-in', json.dumps(items), now))
+                    con.execute("INSERT INTO sale_items(sale_id,product_id,qty,selling_price,buying_price,profit,shop_id) VALUES(?,?,?,?,?,?,?)", (sid, it['product_id'], it['qty'], sp, p['buying_price'], (sp - p['buying_price']) * it['qty'], shop_id))
+                    con.execute("UPDATE products SET floor_stock=floor_stock-? WHERE id=? AND shop_id=?", (it['qty'], it['product_id'], shop_id))
+                con.execute("INSERT INTO receipts(sale_id,code,total,method,customer,items_json,date,shop_id) VALUES(?,?,?,?,?,?,?,?)", (sid, mpesa_code, tot, 'M-Pesa', 'Walk-in', json.dumps(items), now, shop_id))
                 con.execute("UPDATE mpesa_pending SET status='PAID', mpesa_code=? WHERE checkout_id=?", (mpesa_code, checkout_id))
             else:
                 con.execute("UPDATE mpesa_pending SET status='PAID', mpesa_code=? WHERE checkout_id=?", (mpesa_code, checkout_id))
@@ -1354,7 +1374,7 @@ def create_pending():
     d = request.json or {}
     con = db()
     con.execute("INSERT OR REPLACE INTO mpesa_pending(checkout_id,phone,amount,items_json,discount,cashier,shop_id,status,mpesa_code,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)",
-        (d.get('checkout_id'), d.get('phone'), d.get('amount'), json.dumps(d.get('items', [])), float(d.get('discount') or 0), d.get('cashier','Owner'), d.get('shop_id','shop1'), 'PENDING', '', datetime.now().isoformat()))
+        (d.get('checkout_id'), d.get('phone'), d.get('amount'), json.dumps(d.get('items', [])), float(d.get('discount') or 0), d.get('cashier','Owner'), (d.get('shop_id') if d.get('shop_id') not in (None,'','all') else 'shop1'), 'PENDING', '', datetime.now().isoformat()))
     con.commit(); con.close()
     return jsonify({"ok": True})
 
