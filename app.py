@@ -141,6 +141,7 @@ def init():
         "CREATE TABLE IF NOT EXISTS mpesa_pending(id INTEGER PRIMARY KEY, checkout_id TEXT UNIQUE, phone TEXT, amount REAL, items_json TEXT, discount REAL, cashier TEXT, shop_id TEXT, status TEXT, mpesa_code TEXT, created_at TEXT)",
         "CREATE TABLE IF NOT EXISTS payroll(id INTEGER PRIMARY KEY,staff_id INTEGER,staff_name TEXT,amount REAL,method TEXT,date TEXT,shop_id TEXT)",
         "CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY,shop_name TEXT,name TEXT,phone TEXT UNIQUE,password TEXT,role TEXT DEFAULT 'cashier',master_code TEXT,shop_id TEXT)",
+        "CREATE TABLE IF NOT EXISTS shops(id TEXT PRIMARY KEY,name TEXT,owner_id INTEGER,owner_phone TEXT,created_at TEXT)",
     ]
     for t in tables:
         try: run(t)
@@ -815,6 +816,43 @@ def api_login():
     session["shop_id"] = u["shop_id"] or ('shop_' + phone)
     session["name"] = u["name"]
     return jsonify({"ok":True, "role":u["role"], "name":u["name"], "shop_name":u["shop_name"], "shop_id":u["shop_id"] or ('shop_' + phone)})
+@app.route("/api/shops", methods=["GET","POST"])
+def api_shops():
+    uid = session.get("user_id")
+    if not uid:
+        return jsonify({"error":"Login required"}), 401
+    con = db()
+    if request.method == "POST":
+        d = request.json or {}
+        name = (d.get("name") or "My Duka").strip()
+        sid = (d.get("id") or "").strip() or ("shop" + str(int(datetime.now().timestamp()*1000)))
+        ex = con.execute("SELECT * FROM shops WHERE id=?", (sid,)).fetchone()
+        if ex and ex["owner_id"] != uid:
+            con.close()
+            return jsonify({"error":"Shop belongs to another account"}), 403
+        if ex:
+            con.execute("UPDATE shops SET name=? WHERE id=?", (name, sid))
+        else:
+            con.execute("INSERT INTO shops(id,name,owner_id,owner_phone,created_at) VALUES(?,?,?,?,?)",
+                        (sid, name, uid, "", datetime.now().isoformat()))
+        con.commit()
+        session["shop_id"] = sid
+        con.close()
+        return jsonify({"ok":True, "id":sid, "name":name})
+    rows = con.execute("SELECT id,name FROM shops WHERE owner_id=? ORDER BY created_at,id", (uid,)).fetchall()
+    if not rows:
+        sid = session.get("shop_id") or ("shop_" + str(uid))
+        name = session.get("shop_name") or "My Duka"
+        try:
+            con.execute("INSERT INTO shops(id,name,owner_id,owner_phone,created_at) VALUES(?,?,?,?,?)",
+                        (sid, name, uid, "", datetime.now().isoformat()))
+            con.commit()
+        except Exception:
+            con.rollback()
+        rows = con.execute("SELECT id,name FROM shops WHERE owner_id=? ORDER BY created_at,id", (uid,)).fetchall()
+    con.close()
+    return jsonify({"shops":[{"id":r["id"],"name":r["name"]} for r in rows],
+                    "current":session.get("shop_id")})
 @app.route("/api/logout", methods=["POST"])
 def api_logout():
     session.clear()
@@ -826,14 +864,20 @@ def api_switch_shop():
     sid = ((request.get_json(silent=True) or {}).get("shop_id") or "").strip()
     if not sid or sid == "all":
         return jsonify({"error": "shop_id required"}), 400
+    con = db()
+    ex = con.execute("SELECT * FROM shops WHERE id=?", (sid,)).fetchone()
+    con.close()
+    if sid != session.get("shop_id") and not (ex and ex["owner_id"] == session.get("user_id")):
+        return jsonify({"error": "Not your shop"}), 403
+    if ex:
+        session["shop_name"] = ex["name"]
     session["shop_id"] = sid
     return jsonify({"ok": True, "shop_id": sid})
-
 @app.route("/api/me")
 def api_me():
     if "user_id" not in session:
         return jsonify({"logged":False}), 200
-    return jsonify({"logged":True, "role":session.get("role"), "name":session.get("name"), "shop_name":session.get("shop_name")})
+    return jsonify({"logged":True, "shop_id":session.get("shop_id"),"role":session.get("role"), "name":session.get("name"), "shop_name":session.get("shop_name")})
 
 @app.route("/api/users/add", methods=["POST"])
 def api_add_user():
